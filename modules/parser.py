@@ -61,7 +61,7 @@ def validate_piecewise_intervals(intervals: list) -> list:
         errors.append("Debe ingresar al menos un tramo.")
         return errors
     
-    sorted_intervals = sorted(intervals, key=lambda x: x['t1'])
+    sorted_intervals = sorted(intervals, key=lambda x: float(x['t1']))
     
     for i, item in enumerate(sorted_intervals):
         t1 = float(item['t1'])
@@ -77,103 +77,129 @@ def validate_piecewise_intervals(intervals: list) -> list:
             errors.append(f"Tramo {i+1} expresión inválida '{expr_str}': {str(e)}")
             
     for i in range(len(sorted_intervals) - 1):
-        curr_t2 = sorted_intervals[i]['t2']
-        next_t1 = sorted_intervals[i+1]['t1']
+        curr_t2 = float(sorted_intervals[i]['t2'])
+        next_t1 = float(sorted_intervals[i+1]['t1'])
         if not isclose(curr_t2, next_t1, abs_tol=1e-5) and curr_t2 < next_t1:
             errors.append(f"Existe un hueco en el intervalo entre t = {curr_t2:.4f} y t = {next_t1:.4f}.")
             
     return errors
 
+def fix_trig_angles(e: sp.Expr, angle_unit: str = "deg") -> sp.Expr:
+    if angle_unit != "deg":
+        return e
+    def transform(fn):
+        arg = fn.args[0]
+        w_term = sp.diff(arg, t)
+        phi_term = sp.simplify(arg - w_term * t)
+        if phi_term.is_number and phi_term != 0 and not phi_term.has(sp.pi):
+            phi_rad = phi_term * sp.pi / 180
+            return fn.func(w_term * t + phi_rad)
+        return fn
+    return e.replace(lambda node: node.is_Function and node.func in (sp.cos, sp.sin), transform)
+
 def parse_sinusoid_sum(expr_str: str, angle_unit: str = "deg"):
-    expr = parse_expression(expr_str)
-    if angle_unit == "deg":
-        reps = {}
-        for f in expr.atoms(sp.sin, sp.cos):
-            arg = f.args[0]
-            a = arg.coeff(t)
-            b = sp.simplify(arg - a * t)
-            reps[f] = f.func(a * t + b * sp.pi / 180)
-        expr = expr.xreplace(reps)
-    expanded = sp.expand(expr)
+    expr_raw = parse_expression(expr_str)
+    expr_converted = fix_trig_angles(expr_raw, angle_unit=angle_unit)
+    expanded = sp.expand(expr_converted)
     terms = sp.Add.make_args(expanded)
     
     trig_components = []
-    dc_val = 0.0
+    dc_sym = sp.sympify(0)
     
     for term in terms:
-        if term.has(t) == False:
-            dc_val += float(term.evalf())
+        if not term.has(t):
+            dc_sym += term
             continue
             
         d2 = sp.diff(term, t, 2)
         ratio = sp.simplify(-d2 / term)
         if ratio.is_number and ratio > 0:
             w_exact = sp.sqrt(ratio)
-            w = float(w_exact.evalf())
+            w_float = float(w_exact.evalf())
             d1 = sp.diff(term, t, 1)
-            ak = float(term.subs(t, 0).evalf())
-            bk = float((d1.subs(t, 0) / w).evalf())
+            ak_sym = sp.simplify(term.subs(t, 0))
+            bk_sym = sp.simplify(d1.subs(t, 0) / w_exact)
             
-            found_w = False
+            ak_float = float(ak_sym.evalf())
+            bk_float = float(bk_sym.evalf())
+            
+            found = False
             for comp in trig_components:
-                if isclose(comp['w'], w, abs_tol=1e-4):
-                    comp['ak'] += ak
-                    comp['bk'] += bk
-                    found_w = True
+                if abs(comp['w_float'] - w_float) < 1e-4:
+                    comp['ak_sym'] = sp.simplify(comp['ak_sym'] + ak_sym)
+                    comp['bk_sym'] = sp.simplify(comp['bk_sym'] + bk_sym)
+                    comp['ak'] += ak_float
+                    comp['bk'] += bk_float
+                    found = True
                     break
-            if not found_w:
-                trig_components.append({'w': w, 'w_exact': w_exact, 'ak': ak, 'bk': bk})
+            if not found:
+                trig_components.append({
+                    'w_exact': w_exact,
+                    'w_float': w_float,
+                    'ak_sym': ak_sym,
+                    'bk_sym': bk_sym,
+                    'ak': ak_float,
+                    'bk': bk_float
+                })
         else:
             return {
                 'is_periodic': False,
-                'reason': f"El término '{term}' no es una senoide armónica pura.",
-                'sympy_expr': expr
+                'reason': f"El término '{term}' no es una senoide pura.",
+                'sympy_expr': expr_converted
             }
             
+    dc_val = float(dc_sym.evalf())
+    
     if not trig_components:
         return {
             'is_periodic': True,
             'w0': 0.0,
+            'w0_exact': sp.sympify(0),
             'T0': float('inf'),
+            'T0_exact': sp.sympify(0),
             'dc_term': dc_val,
+            'dc_sym': dc_sym,
             'components': [],
-            'sympy_expr': expr
+            'sympy_expr': expr_converted
         }
 
-    w_list = [c['w'] for c in trig_components if c['w'] > 1e-6]
+    w_list = [c['w_exact'] for c in trig_components if c['w_float'] > 1e-6]
     if not w_list:
         return {
             'is_periodic': True,
             'w0': 0.0,
+            'w0_exact': sp.sympify(0),
             'T0': float('inf'),
+            'T0_exact': sp.sympify(0),
             'dc_term': dc_val,
+            'dc_sym': dc_sym,
             'components': [],
-            'sympy_expr': expr
+            'sympy_expr': expr_converted
         }
         
     base_w = w_list[0]
-    w_exact_list = [c['w_exact'] for c in trig_components if c['w'] > 1e-6]
-    base_exact = w_exact_list[0]
     is_periodic = True
     ratios_frac = []
-    for w_i in w_exact_list:
-        r = sp.nsimplify(sp.simplify(w_i / base_exact))
-        if not r.is_rational:
+    
+    for w_i in w_list:
+        ratio_sym = sp.nsimplify(w_i / base_w)
+        if not ratio_sym.is_rational:
             is_periodic = False
             break
-        ratios_frac.append(Fraction(int(r.p), int(r.q)))
-
+        ratios_frac.append(sp.Rational(ratio_sym))
+        
     if not is_periodic:
         return {
             'is_periodic': False,
-            'reason': "Las frecuencias presentes no son múltiplos racionales de una misma frecuencia fundamental (aperiódica).",
+            'reason': "Las frecuencias presentes no son conmensurables (su razón no es racional).",
             'components': trig_components,
             'dc_term': dc_val,
-            'sympy_expr': expr
+            'dc_sym': dc_sym,
+            'sympy_expr': expr_converted
         }
         
-    nums = [f.numerator for f in ratios_frac]
-    dens = [f.denominator for f in ratios_frac]
+    nums = [f.p for f in ratios_frac]
+    dens = [f.q for f in ratios_frac]
     
     def lcm(a, b):
         return (a * b) // gcd(a, b)
@@ -186,8 +212,10 @@ def parse_sinusoid_sum(expr_str: str, angle_unit: str = "deg"):
     for n_val in nums[1:]:
         gcd_num = gcd(gcd_num, n_val)
         
-    w0 = (base_w * gcd_num) / lcm_den
-    T0 = (2.0 * float(sp.pi.evalf())) / w0
+    w0_exact = (base_w * gcd_num) / lcm_den
+    w0 = float(w0_exact.evalf())
+    T0_exact = (2 * sp.pi) / w0_exact
+    T0 = float(T0_exact.evalf())
     
     import math
     for c in trig_components:
@@ -198,13 +226,17 @@ def parse_sinusoid_sum(expr_str: str, angle_unit: str = "deg"):
         c['A'] = A
         c['theta_rad'] = theta_rad
         c['theta_deg'] = math.degrees(theta_rad)
-        c['n'] = int(round(c['w'] / w0))
+        n_exact = sp.simplify(c['w_exact'] / w0_exact)
+        c['n'] = int(n_exact) if n_exact.is_integer else int(round(c['w_float'] / w0))
         
     return {
         'is_periodic': True,
         'w0': w0,
+        'w0_exact': w0_exact,
         'T0': T0,
+        'T0_exact': T0_exact,
         'dc_term': dc_val,
+        'dc_sym': dc_sym,
         'components': trig_components,
-        'sympy_expr': expr
+        'sympy_expr': expr_converted
     }

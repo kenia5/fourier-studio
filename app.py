@@ -12,14 +12,11 @@ st.set_page_config(
 
 from modules.parser import parse_expression, validate_piecewise_intervals, parse_sinusoid_sum
 from modules.classification import build_piecewise_sympy, evaluate_periodic_signal, shift_interval_to_symmetric, normalize_intervals_to_symmetric
-from modules.symmetry import analyze_method1_direct, analyze_method2_components, verify_both_methods
 from modules.step_by_step import generate_step_by_step_fourier
 from modules.conversions import convert_fourier_forms
-from modules.visualization import plot_signal_multi_period, plot_reconstruction_and_gibbs
 from modules.exercises import get_solved_exercises, mostrar_detalle
 from modules.explore import render_explore_tab
-from modules.extras import render_parseval_thd, render_verify_user_answer, render_fourier_transform_tab
-from modules.fourier_series import reconstruct_fourier_series
+from modules.extras import render_verify_user_answer, render_fourier_transform_tab
 
 st.title("📈 Series y Transformada de Fourier")
 st.caption("Herramienta interactiva de cátedra (notación oficial y convención $a_0/2$).")
@@ -79,7 +76,15 @@ if input_mode == "Por tramos (Definición por intervalos)":
         
     min_t = min(float(item['t1']) for item in intervals_to_use)
     max_t = max(float(item['t2']) for item in intervals_to_use)
-    period_T0 = max_t - min_t
+    calc_p = max_t - min_t
+    
+    period_T0 = st.sidebar.number_input(
+        "Período T₀ (s):",
+        value=float(calc_p),
+        min_value=0.1,
+        step=0.5,
+        help="Se calcula automáticamente como (t_max - t_min) pero puedes modificarlo libremente."
+    )
 
 else:
     expr_senoide = st.sidebar.text_input("Expresión suma de senoides:", value="3 + 2*cos(2*t + 30) + sin(4*t - 45)")
@@ -111,52 +116,47 @@ if not is_sym and shift_msg:
 
 sym_intervals = normalize_intervals_to_symmetric(intervals_to_use, period_T0)
 
-# SECTION ROUTING
 if section == "1. Serie Trigonométrica":
     st.header("1️⃣ Serie Trigonométrica de Fourier")
-    mostrar_detalle(sym_intervals, period_T0, title="Análisis de la Señal Personalizada")
+    mostrar_detalle(sym_intervals, period_T0, title="Análisis de la Señal Personalizada", sinusoid_info=sinusoid_info)
     
     st.markdown("---")
-    s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=10)
-    render_parseval_thd(s_step['a0_half'], s_step['an_list_num'], s_step['bn_list_num'], sym_intervals, period_T0)
-    
-    st.markdown("---")
+    s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=5, _sinusoid_info=sinusoid_info)
     render_verify_user_answer(s_step['a0_half'], s_step['an_list_num'], s_step['bn_list_num'])
 
 elif section == "2. Serie Exponencial":
-    st.header("2️⃣ Serie Exponencial Compleja y Conversión")
-    s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=10)
+    st.header("2️⃣ Serie Exponencial Compleja y Conversión de Formas")
+    s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=5, _sinusoid_info=sinusoid_info)
     
-    if st.button("🔄 Convertir Representaciones (Trigonométrica ⇄ Exponencial ⇄ Amplitud-Fase)"):
-        conv = convert_fourier_forms(s_step['a0_half'], s_step['an_list_num'], s_step['bn_list_num'], period_T0)
-        for f in conv['latex_formulas']:
-            st.latex(f)
-        st.dataframe(conv['df_comparison'], use_container_width=True)
-        st.success(conv['verification'])
-    else:
-        conv = convert_fourier_forms(s_step['a0_half'], s_step['an_list_num'], s_step['bn_list_num'], period_T0)
-        st.dataframe(conv['df_comparison'], use_container_width=True)
+    st.markdown("### 🔄 Conversión: Trigonométrica ⇄ Exponencial Compleja ⇄ Amplitud-Fase")
+    conv = convert_fourier_forms(s_step['a0_half'], s_step['an_list_num'], s_step['bn_list_num'], period_T0)
+    for kind, content in conv['conversion_steps']:
+        if kind == "md":
+            st.markdown(content)
+        else:
+            st.latex(content)
+            
+    st.dataframe(conv['df_comparison'], width="stretch")
+    st.success(conv['verification'])
 
 elif section == "3. Ejercicios Resueltos":
     st.header("📚 Banco de Ejercicios Resueltos")
     exercises = get_solved_exercises()
     
+    if 'selected_ex_id' not in st.session_state:
+        st.session_state.selected_ex_id = exercises[0]['id']
+        
     cols = st.columns(3)
-    selected_ex = None
-    
     for idx, ex in enumerate(exercises):
         with cols[idx % 3]:
             st.markdown(f"#### {ex['icon']} {ex['title']}")
             st.caption(ex['description'])
             if st.button(f"Ver Solución Completa", key=f"btn_ex_{ex['id']}"):
-                selected_ex = ex
+                st.session_state.selected_ex_id = ex['id']
                 
+    selected_ex = next((e for e in exercises if e['id'] == st.session_state.selected_ex_id), exercises[0])
     st.markdown("---")
-    if selected_ex:
-        mostrar_detalle(selected_ex['intervals'], selected_ex['period'], title=selected_ex['title'])
-    else:
-        # Default show exercise 1
-        mostrar_detalle(exercises[0]['intervals'], exercises[0]['period'], title=exercises[0]['title'])
+    mostrar_detalle(selected_ex['intervals'], selected_ex['period'], title=selected_ex['title'])
 
 elif section == "4. Transformada de Fourier":
     render_fourier_transform_tab(sym_intervals)
@@ -165,4 +165,4 @@ elif section == "5. Explorar":
     render_explore_tab()
 
 st.markdown("---")
-st.caption("Desarrollado en Python & Streamlit segun formulario de catedra.")
+st.caption("Desarrollado en Python & Streamlit según formulario de cátedra.")

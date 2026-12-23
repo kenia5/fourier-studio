@@ -9,7 +9,7 @@ def analyze_method1_direct(intervals: list, period: float):
     is_even_all = True
     is_odd_all = True
     
-    sorted_intervals = sorted(intervals, key=lambda x: x['t1'])
+    sorted_intervals = sorted(intervals, key=lambda x: float(x['t1']))
     
     for item in sorted_intervals:
         t1, t2 = float(item['t1']), float(item['t2'])
@@ -69,7 +69,7 @@ def analyze_method1_direct(intervals: list, period: float):
 
 def analyze_method2_components(intervals: list, period: float):
     from modules.parser import parse_expression
-    sorted_intervals = sorted(intervals, key=lambda x: x['t1'])
+    sorted_intervals = sorted(intervals, key=lambda x: float(x['t1']))
     components_rows = []
     
     xp_zero_all = True
@@ -132,8 +132,8 @@ def verify_both_methods(m1_res: dict, m2_res: dict) -> tuple:
     coinciden = (p1 == p2)
     
     if coinciden:
-        msg = r"\text{\mathbf{\check{V}\ Ambos\ m\acute{e}todos\ coinciden:\ Clasificaci\acute{o}n\ } " + p1 + r"}"
+        msg = f"✔ Ambos métodos coinciden: Clasificación {p1}"
     else:
-        msg = r"\text{\mathbf{\times\ Discrepancia\ entre\ m\acute{e}todos:\ M1=} " + p1 + r"\text{, M2=} " + p2 + r"}"
+        msg = f"❌ Discrepancia entre métodos: Método 1 = {p1}, Método 2 = {p2}"
         
     return coinciden, msg
