@@ -1,1 +1,1 @@
-# Fourier App Modules
+# Módulos de la aplicación Fourier

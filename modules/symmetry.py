@@ -9,7 +9,7 @@ def analyze_method1_direct(intervals: list, period: float):
     is_even_all = True
     is_odd_all = True
     
-    sorted_intervals = sorted(intervals, key=lambda x: float(x['t1']))
+    sorted_intervals = sorted(intervals, key=lambda x: x['t1'])
     
     for item in sorted_intervals:
         t1, t2 = float(item['t1']), float(item['t2'])
@@ -69,7 +69,7 @@ def analyze_method1_direct(intervals: list, period: float):
 
 def analyze_method2_components(intervals: list, period: float):
     from modules.parser import parse_expression
-    sorted_intervals = sorted(intervals, key=lambda x: float(x['t1']))
+    sorted_intervals = sorted(intervals, key=lambda x: x['t1'])
     components_rows = []
     
     xp_zero_all = True
