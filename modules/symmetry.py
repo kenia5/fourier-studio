@@ -1,0 +1,139 @@
+import sympy as sp
+import numpy as np
+
+t = sp.Symbol('t', real=True)
+
+def analyze_method1_direct(intervals: list, period: float):
+    from modules.parser import parse_expression
+    table_rows = []
+    is_even_all = True
+    is_odd_all = True
+    
+    sorted_intervals = sorted(intervals, key=lambda x: float(x['t1']))
+    
+    for item in sorted_intervals:
+        t1, t2 = float(item['t1']), float(item['t2'])
+        expr_raw = item['expr']
+        expr = parse_expression(expr_raw) if isinstance(expr_raw, str) else expr_raw
+        
+        expr_minus_t = sp.simplify(expr.subs(t, -t))
+        ref_t1, ref_t2 = -t2, -t1
+        
+        matching_expr_in_ref = None
+        for ref_item in sorted_intervals:
+            rt1, rt2 = float(ref_item['t1']), float(ref_item['t2'])
+            if max(ref_t1, rt1) < min(ref_t2, rt2):
+                matching_expr_raw = ref_item['expr']
+                matching_expr_in_ref = parse_expression(matching_expr_raw) if isinstance(matching_expr_raw, str) else matching_expr_raw
+                break
+                
+        if matching_expr_in_ref is None:
+            is_even = False
+            is_odd = False
+        else:
+            diff_even = sp.simplify(expr_minus_t - matching_expr_in_ref)
+            diff_odd = sp.simplify(expr_minus_t + matching_expr_in_ref)
+            is_even = (diff_even == 0)
+            is_odd = (diff_odd == 0)
+            
+        if not is_even: is_even_all = False
+        if not is_odd: is_odd_all = False
+            
+        table_rows.append({
+            'tramo_orig': f"({t1:.2f}, {t2:.2f})",
+            'x_t': sp.latex(expr),
+            'tramo_ref': f"({ref_t1:.2f}, {ref_t2:.2f})",
+            'x_minus_t': sp.latex(expr_minus_t),
+            'is_even': "✓ Sí" if is_even else "✗ No",
+            'is_odd': "✓ Sí" if is_odd else "✗ No"
+        })
+        
+    if is_even_all and not is_odd_all:
+        parity = 'PAR'
+        latex_summary = r"x(-t) = x(t) \implies \mathbf{Se\tilde{n}al\ Par}"
+    elif is_odd_all and not is_even_all:
+        parity = 'IMPAR'
+        latex_summary = r"x(-t) = -x(t) \implies \mathbf{Se\tilde{n}al\ Impar}"
+    elif is_even_all and is_odd_all:
+        parity = 'PAR'
+        latex_summary = r"x(t) \equiv 0 \implies \mathbf{Par\ e\ Impar\ (Nula)}"
+    else:
+        parity = 'NINGUNA'
+        latex_summary = r"x(-t) \neq x(t) \quad \text{y} \quad x(-t) \neq -x(t) \implies \mathbf{Ni\ Par\ ni\ Impar}"
+        
+    return {
+        'rows': table_rows,
+        'parity': parity,
+        'latex_summary': latex_summary
+    }
+
+def analyze_method2_components(intervals: list, period: float):
+    from modules.parser import parse_expression
+    sorted_intervals = sorted(intervals, key=lambda x: float(x['t1']))
+    components_rows = []
+    
+    xp_zero_all = True
+    xi_zero_all = True
+    
+    for item in sorted_intervals:
+        t1, t2 = float(item['t1']), float(item['t2'])
+        expr_raw = item['expr']
+        expr = parse_expression(expr_raw) if isinstance(expr_raw, str) else expr_raw
+        
+        expr_minus_t = sp.simplify(expr.subs(t, -t))
+        ref_t1, ref_t2 = -t2, -t1
+        matching_expr = None
+        for ref_item in sorted_intervals:
+            rt1, rt2 = float(ref_item['t1']), float(ref_item['t2'])
+            if max(ref_t1, rt1) < min(ref_t2, rt2):
+                m_raw = ref_item['expr']
+                matching_expr = parse_expression(m_raw) if isinstance(m_raw, str) else m_raw
+                break
+                
+        if matching_expr is not None:
+            xp_expr = sp.simplify((expr + matching_expr.subs(t, -t)) / 2)
+            xi_expr = sp.simplify((expr - matching_expr.subs(t, -t)) / 2)
+        else:
+            xp_expr = sp.simplify((expr + expr_minus_t) / 2)
+            xi_expr = sp.simplify((expr - expr_minus_t) / 2)
+            
+        if sp.simplify(xp_expr) != 0: xp_zero_all = False
+        if sp.simplify(xi_expr) != 0: xi_zero_all = False
+            
+        components_rows.append({
+            'tramo': f"({t1:.2f}, {t2:.2f})",
+            'xp_t': sp.latex(xp_expr),
+            'xi_t': sp.latex(xi_expr),
+            'sum_check': sp.latex(sp.simplify(xp_expr + xi_expr))
+        })
+        
+    if xi_zero_all and not xp_zero_all:
+        parity = 'PAR'
+        latex_summary = r"x_i(t) \equiv 0 \implies \mathbf{Se\tilde{n}al\ PAR}"
+    elif xp_zero_all and not xi_zero_all:
+        parity = 'IMPAR'
+        latex_summary = r"x_p(t) \equiv 0 \implies \mathbf{Se\tilde{n}al\ IMPAR}"
+    elif xp_zero_all and xi_zero_all:
+        parity = 'PAR'
+        latex_summary = r"x_p(t) \equiv 0, x_i(t) \equiv 0 \implies \mathbf{Se\tilde{n}al\ Nula}"
+    else:
+        parity = 'NINGUNA'
+        latex_summary = r"x_p(t) \neq 0 \quad \text{y} \quad x_i(t) \neq 0 \implies \mathbf{NI\ PAR\ NI\ IMPAR}"
+        
+    return {
+        'rows': components_rows,
+        'parity': parity,
+        'latex_summary': latex_summary
+    }
+
+def verify_both_methods(m1_res: dict, m2_res: dict) -> tuple:
+    p1 = m1_res['parity']
+    p2 = m2_res['parity']
+    coinciden = (p1 == p2)
+    
+    if coinciden:
+        msg = r"\text{\mathbf{\check{V}\ Ambos\ m\acute{e}todos\ coinciden:\ Clasificaci\acute{o}n\ } " + p1 + r"}"
+    else:
+        msg = r"\text{\mathbf{\times\ Discrepancia\ entre\ m\acute{e}todos:\ M1=} " + p1 + r"\text{, M2=} " + p2 + r"}"
+        
+    return coinciden, msg
