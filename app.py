@@ -111,9 +111,25 @@ if theme == 'dark':
         border-radius: 12px !important;
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
     }
-    .stDataFrame {
-        background-color: #222226 !important;
-        border-radius: 8px;
+    .stMarkdown table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        margin: 1rem 0 !important;
+        font-size: 0.95rem !important;
+    }
+    .stMarkdown th {
+        background-color: rgba(239, 191, 4, 0.18) !important;
+        color: #EFBF04 !important;
+        border: 1px solid #EFBF04 !important;
+        padding: 8px 12px !important;
+        text-align: center !important;
+        font-weight: bold !important;
+    }
+    .stMarkdown td {
+        border: 1px solid #3a3a3c !important;
+        padding: 6px 12px !important;
+        text-align: center !important;
+        color: #f8fafc !important;
     }
     .stTextInput>div>div>input, .stNumberInput>div>div>input, .stSelectbox>div>div {
         background-color: #1c1c1e !important;
@@ -186,9 +202,25 @@ else:
         border-radius: 12px !important;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
     }
-    .stDataFrame {
-        background-color: #ffffff !important;
-        border-radius: 8px;
+    .stMarkdown table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        margin: 1rem 0 !important;
+        font-size: 0.95rem !important;
+    }
+    .stMarkdown th {
+        background-color: rgba(239, 191, 4, 0.25) !important;
+        color: #161616 !important;
+        border: 1px solid #EFBF04 !important;
+        padding: 8px 12px !important;
+        text-align: center !important;
+        font-weight: bold !important;
+    }
+    .stMarkdown td {
+        border: 1px solid #c8c8cd !important;
+        padding: 6px 12px !important;
+        text-align: center !important;
+        color: #161616 !important;
     }
     .stTextInput>div>div>input, .stNumberInput>div>div>input, .stSelectbox>div>div {
         background-color: #ffffff !important;
@@ -220,9 +252,10 @@ st.markdown(css, unsafe_allow_html=True)
 # -------------------------------------------------------------
 # IMPORTS DE MÓDULOS DE MATEMÁTICA Y VISUALIZACIÓN
 # -------------------------------------------------------------
+from modules.formato import fmt_ltx, fmt_angulo, tabla_latex, render_harmonic_table
 from modules.parser import parse_expression, validate_piecewise_intervals, parse_sinusoid_sum
 from modules.classification import build_piecewise_sympy, evaluate_periodic_signal, shift_interval_to_symmetric, normalize_intervals_to_symmetric
-from modules.symmetry import analyze_method1_direct
+from modules.symmetry import analyze_method1_direct, analyze_method2_components, verify_both_methods
 from modules.step_by_step import generate_step_by_step_fourier, generate_step_by_step_exponential, build_piecewise_latex, get_exact_w0_str, fmt_num, componente
 from modules.conversions import convert_fourier_forms
 from modules.visualization import (
@@ -304,7 +337,7 @@ if st.session_state.section in ["Trigonométrica", "Exponencial"]:
 st.sidebar.markdown("---")
 st.sidebar.subheader("Ejemplos rápidos")
 
-col_ex1, col_ex2 = st.columns(2)
+col_ex1, col_ex2 = st.sidebar.columns(2)
 with col_ex1:
     if st.sidebar.button("Cuadrada", key="btn_ex_sq"):
         st.session_state.intervals = [
@@ -372,6 +405,8 @@ else:
 
 sym_intervals = normalize_intervals_to_symmetric(intervals_to_use, period_T0)
 m1_analysis = analyze_method1_direct(sym_intervals, period_T0)
+m2_analysis = analyze_method2_components(sym_intervals, period_T0)
+coinciden, msg_coincide = verify_both_methods(m1_analysis, m2_analysis)
 parity_str = m1_analysis['parity']
 
 # Determine target view for first non-zero calculation
@@ -390,13 +425,13 @@ def render_unified_header():
         col_head1, col_head2 = st.columns([3, 2])
         with col_head1:
             st.markdown("#### Definición matemática x(t)")
-            pw_latex = build_piecewise_latex(sym_intervals)
+            pw_latex = build_piecewise_latex(sym_intervals, var_label="x(t)")
             st.latex(pw_latex)
         with col_head2:
             st.markdown("#### Parámetros de la señal")
             w0_exact = get_exact_w0_str(period_T0)
             st.markdown(f"• **Período $T_0$:** `{fmt_num(period_T0)} s` (Solo lectura)")
-            st.markdown(rf"• **Frecuencia fundamental $\omega_0$:**")
+            st.markdown(rf"• **Frecuencia fundamental $\\omega_0$:**")
             st.latex(rf"\omega_0 = \frac{{2\pi}}{{T_0}} = {w0_exact} \text{{ rad/s}} \approx {(2*np.pi/period_T0):.4f} \text{{ rad/s}}")
             
             parity_badge_class = "badge-info" if parity_str == "PAR" else ("badge-pink" if parity_str == "IMPAR" else "badge-info")
@@ -411,77 +446,6 @@ def render_unified_header():
                 if st.button("Restablecer a x(t) original", key="btn_reset_calc_mode"):
                     st.session_state.calc_mode = "original"
                     st.rerun()
-
-# -------------------------------------------------------------
-# HELPER: STYLED HTML TABLE FOR MATHEMATICAL EXPRESSIONS WITHOUT TABULATE OR RAW $
-# -------------------------------------------------------------
-def df_to_styled_html(df, theme="dark"):
-    text_color = "#f8fafc" if theme == "dark" else "#161616"
-    border_color = "rgba(255, 255, 255, 0.15)" if theme == "dark" else "rgba(0, 0, 0, 0.15)"
-    header_bg = "rgba(255, 255, 255, 0.05)" if theme == "dark" else "rgba(0, 0, 0, 0.05)"
-    
-    headers = "".join(f"<th style='padding: 8px 14px; text-align: center; color: {text_color}; border-bottom: 2px solid {border_color}; font-weight: 600;'>{col}</th>" for col in df.columns)
-    rows_html = []
-    for _, row in df.iterrows():
-        cells = "".join(f"<td style='padding: 6px 14px; text-align: center; color: {text_color};'>{val}</td>" for val in row.values)
-        rows_html.append(f"<tr style='border-bottom: 1px solid {border_color};'>{cells}</tr>")
-        
-    return f"""
-    <div style="overflow-x: auto; margin: 10px 0;">
-    <table style="width:100%; border-collapse: collapse; font-size: 0.95rem; color: {text_color}; font-family: sans-serif;">
-        <thead>
-            <tr style="background-color: {header_bg};">
-                {headers}
-            </tr>
-        </thead>
-        <tbody>
-            {" ".join(rows_html)}
-        </tbody>
-    </table>
-    </div>
-    """
-
-def render_clean_harmonic_table(data, columns=None, key_suffix="", theme="dark"):
-    if isinstance(data, list):
-        df = pd.DataFrame(data)
-    else:
-        df = data.copy()
-        
-    col_t1, col_t2 = st.columns([3, 1])
-    with col_t2:
-        simplify = st.toggle("Valores numéricos", value=False, key=f"toggle_sim_{key_suffix}")
-        
-    num_cols_map = {
-        'a_n': 'a_n_num',
-        'b_n': 'b_n_num',
-        'c_n': 'c_n_num',
-        '|c_n|': '|c_n|_num',
-        'A_n': 'A_n_num',
-        'Fase ∠c_n (rad)': 'Fase_rad_num',
-        'Fase ∠c_n (°)': 'φ_n_deg_num',
-        'φ_n (rad)': 'Fase_rad_num',
-        'φ_n (°)': 'φ_n_deg_num',
-        'ω_n': 'w_n_num'
-    }
-    
-    if simplify:
-        df_disp = pd.DataFrame()
-        df_disp['n'] = df['n']
-        for col in df.columns:
-            if columns is None or col in columns:
-                if col == 'n': continue
-                if col in num_cols_map and num_cols_map[col] in df.columns:
-                    df_disp[col] = df[num_cols_map[col]]
-                elif not col.endswith('_num'):
-                    df_disp[col] = df[col]
-        st.dataframe(df_disp, width="stretch")
-    else:
-        display_cols = [c for c in df.columns if not c.endswith('_num')]
-        if columns:
-            display_cols = [c for c in columns if c in display_cols]
-        df_disp = df[display_cols]
-        html_table = df_to_styled_html(df_disp, theme=theme)
-        st.markdown(html_table, unsafe_allow_html=True)
 
 # -------------------------------------------------------------
 # SHARED VIEW: INPUT SIGNAL DATA
@@ -585,7 +549,7 @@ def render_components_decomposition_view_shared():
     with st.container(border=True):
         with st.expander("Componente par x_p(t) = (x(t) + x(-t)) / 2", expanded=True):
             st.markdown("**Definición por tramos de $x_p(t)$:**")
-            st.latex(build_piecewise_latex(comp_par_ivs))
+            st.latex(build_piecewise_latex(comp_par_ivs, var_label="x_p(t)"))
             if st.session_state.section == "Exponencial":
                 st.markdown(r"• En la serie exponencial, $x_p(t)$ genera coeficientes $c_n$ puramente reales ($c_n \in \mathbb{R}$).")
                 if st.button("Calcular c0 y cn con Componente Par x_p(t)", key="btn_calc_par_exp_view"):
@@ -600,7 +564,7 @@ def render_components_decomposition_view_shared():
     with st.container(border=True):
         with st.expander("Componente impar x_i(t) = (x(t) - x(-t)) / 2", expanded=True):
             st.markdown("**Definición por tramos de $x_i(t)$:**")
-            st.latex(build_piecewise_latex(comp_impar_ivs))
+            st.latex(build_piecewise_latex(comp_impar_ivs, var_label="x_i(t)"))
             if st.session_state.section == "Exponencial":
                 st.markdown(r"• En la serie exponencial, $x_i(t)$ genera $c_0 = 0$ y coeficientes $c_n$ puramente imaginarios ($c_n \in j\mathbb{R}$).")
                 if st.button("Calcular cn con Componente Impar x_i(t)", key="btn_calc_impar_exp_view"):
@@ -627,7 +591,7 @@ if st.session_state.section == "Trigonométrica":
         st.title("1. Coeficiente a0 (Término Promedio / DC)")
         render_unified_header()
         
-        s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=5, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=10, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
         
         with st.container(border=True):
             st.markdown("### Desarrollo analítico paso a paso para a0")
@@ -639,17 +603,15 @@ if st.session_state.section == "Trigonométrica":
                 else:
                     st.latex(content)
                     
-            st.markdown("---")
-            st.markdown("#### Resultado final de a0:")
-            st.latex(s_step['a0_exact_latex'])
             st.success(f"{s_step['verification_msg']}")
             
-        col_next, col_blank = st.columns([2, 3])
+        col_back, col_next, col_blank = st.columns([1, 1, 2])
+        with col_back:
+            back_target = "Descomposición en Componentes" if calc_mode != "original" else "Datos de la señal"
+            if st.button("← Volver", key="btn_back_a0"):
+                goto_view(back_target)
         with col_next:
-            if calc_mode == "odd":
-                target_next = "Coeficiente bn"
-                label_next = "Siguiente: Coeficiente bₙ ➔"
-            elif parity_str == "IMPAR" and calc_mode == "original":
+            if calc_mode == "odd" or (parity_str == "IMPAR" and calc_mode == "original"):
                 target_next = "Coeficiente bn"
                 label_next = "Siguiente: Coeficiente bₙ ➔"
             else:
@@ -663,11 +625,7 @@ if st.session_state.section == "Trigonométrica":
         st.title("2. Coeficientes an (Componentes en Coseno)")
         render_unified_header()
         
-        col_lbl, col_inp = st.columns([3, 2])
-        with col_inp:
-            num_h_an = st.number_input("Cantidad de armónicos N:", min_value=1, max_value=50, value=10, step=1, key="num_h_an_input")
-        
-        s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=int(num_h_an), calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=10, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
         
         with st.container(border=True):
             st.markdown("### Desarrollo analítico paso a paso para an")
@@ -682,12 +640,11 @@ if st.session_state.section == "Trigonométrica":
             st.markdown("---")
             st.markdown("#### Resultado final de an:")
             st.latex(s_step['an_exact_latex'])
-            
-            if s_step['table_rows'] and (calc_mode == "even" or parity_str != "IMPAR"):
-                st.markdown("##### Tabla de primeros armónicos:")
-                render_clean_harmonic_table(s_step['table_rows'], columns=['n', 'ω_n', 'a_n'], key_suffix="an_table", theme=theme)
                 
-        col_next, col_blank = st.columns([2, 3])
+        col_back, col_next, col_blank = st.columns([1, 1, 2])
+        with col_back:
+            if st.button("← Volver", key="btn_back_an"):
+                goto_view("Coeficiente a0")
         with col_next:
             if calc_mode == "even" or (parity_str == "PAR" and calc_mode == "original"):
                 target_next = "Espectros de Magnitud y Fase"
@@ -703,11 +660,7 @@ if st.session_state.section == "Trigonométrica":
         st.title("3. Coeficientes bn (Componentes en Seno)")
         render_unified_header()
         
-        col_lbl, col_inp = st.columns([3, 2])
-        with col_inp:
-            num_h_bn = st.number_input("Cantidad de armónicos N:", min_value=1, max_value=50, value=10, step=1, key="num_h_bn_input")
-        
-        s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=int(num_h_bn), calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=10, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
         
         with st.container(border=True):
             st.markdown("### Desarrollo analítico paso a paso para bn")
@@ -722,12 +675,12 @@ if st.session_state.section == "Trigonométrica":
             st.markdown("---")
             st.markdown("#### Resultado final de bn:")
             st.latex(s_step['bn_exact_latex'])
-            
-            if s_step['table_rows'] and (calc_mode == "odd" or parity_str != "PAR"):
-                st.markdown("##### Tabla de primeros armónicos:")
-                render_clean_harmonic_table(s_step['table_rows'], columns=['n', 'ω_n', 'b_n'], key_suffix="bn_table", theme=theme)
                 
-        col_next, col_blank = st.columns([2, 3])
+        col_back, col_next, col_blank = st.columns([1, 1, 2])
+        with col_back:
+            back_target = "Coeficiente a0" if (parity_str == "IMPAR" or calc_mode == "odd") else "Coeficiente an"
+            if st.button("← Volver", key="btn_back_bn"):
+                goto_view(back_target)
         with col_next:
             if st.button("Siguiente: Espectros de Magnitud y Fase ➔", key="btn_next_from_bn"):
                 goto_view("Espectros de Magnitud y Fase")
@@ -736,14 +689,12 @@ if st.session_state.section == "Trigonométrica":
         st.title("Espectros discretos de magnitud y fase")
         render_unified_header()
         
-        col_lbl, col_inp = st.columns([3, 2])
-        with col_lbl:
-            st.markdown("### Tabla de coeficientes complejos y espectro")
-        with col_inp:
-            num_h_spec = st.number_input("Cantidad de armónicos N:", min_value=1, max_value=50, value=10, step=1, key="num_h_spec_trig_input")
-        
-        s_step_spec = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=int(num_h_spec), calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
-        conv = convert_fourier_forms(s_step_spec['a0_val'], s_step_spec['an_list_num'], s_step_spec['bn_list_num'], period_T0)
+        col_n1, col_n2 = st.columns([3, 1])
+        with col_n2:
+            num_h_spec = st.number_input("Cantidad de armónicos N:", min_value=1, max_value=50, value=10, key="num_h_spec_trig_input")
+            
+        s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=num_h_spec, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        conv = convert_fourier_forms(s_step['a0_val'], s_step['an_list_num'], s_step['bn_list_num'], period_T0)
         
         with st.container(border=True):
             st.markdown("### Desarrollo teórico de la Serie Exponencial Compleja y espectros")
@@ -751,14 +702,19 @@ if st.session_state.section == "Trigonométrica":
             st.latex(r"|c_n| = \frac{\sqrt{a_n^2 + b_n^2}}{2}, \quad \phi_n = -\text{atan2}(b_n, a_n)")
             
         with st.container(border=True):
-            render_clean_harmonic_table(conv['df_comparison'], key_suffix="spectrums_table", theme=theme)
+            st.markdown(f"### Tabla de coeficientes complejos y espectro (n = 1 ... {num_h_spec})")
+            render_harmonic_table(conv['df_comparison'][:num_h_spec], columns=[r"n", r"\omega_n", r"a_n", r"b_n", r"c_n", r"|c_n|", r"\text{Fase}"], key_suffix="trig_spectrums_table", theme=theme)
             
         with st.container(border=True):
             st.markdown("### Gráficas discretas de magnitud y fase")
-            fig_spec = plot_magnitude_phase_spectrums(s_step_spec['an_list_num'][:int(num_h_spec)], s_step_spec['bn_list_num'][:int(num_h_spec)], s_step_spec['a0_val'], period_T0, theme=theme)
+            fig_spec = plot_magnitude_phase_spectrums(s_step['an_list_num'][:num_h_spec], s_step['bn_list_num'][:num_h_spec], s_step['a0_val'], period_T0, theme=theme)
             st.plotly_chart(fig_spec, width="stretch")
             
-        col_next, col_blank = st.columns([2, 3])
+        col_back, col_next, col_blank = st.columns([1, 1, 2])
+        with col_back:
+            back_target = "Coeficiente an" if (parity_str == "PAR" or calc_mode == "even") else "Coeficiente bn"
+            if st.button("← Volver", key="btn_back_trig_spec"):
+                goto_view(back_target)
         with col_next:
             if st.button("Siguiente: Gráficas de la Señal ➔", key="btn_next_from_spectrums"):
                 goto_view("Gráficas")
@@ -767,15 +723,16 @@ if st.session_state.section == "Trigonométrica":
         st.title("Gráficas y reconstrucción armónica")
         render_unified_header()
         
-        col_lbl, col_inp = st.columns([3, 2])
-        with col_inp:
-            n_harm_g = st.number_input("Cantidad de armónicos N (1 a 50):", min_value=1, max_value=50, value=10, step=1, key="nharm_input_main_trig")
+        col_n1, col_n2 = st.columns([3, 1])
+        with col_n2:
+            num_h_trig_graf = st.number_input("Cantidad de armónicos N:", min_value=1, max_value=50, value=10, key="nharm_slider_trig_graficas")
             
-        s_step_graf = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=int(n_harm_g), calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        s_step = generate_step_by_step_fourier(sym_intervals, period_T0, num_table_harmonics=num_h_trig_graf, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        conv = convert_fourier_forms(s_step['a0_val'], s_step['an_list_num'], s_step['bn_list_num'], period_T0)
         
         with st.container(border=True):
             st.markdown("### Expresión completa de la Serie de Fourier")
-            st.latex(s_step_graf['series_final_latex'])
+            st.latex(s_step['series_final_latex'])
             
         t_plot = np.linspace(-1.5 * period_T0, 1.5 * period_T0, 1000)
         piecewise_expr = build_piecewise_sympy(sym_intervals, period=period_T0)
@@ -788,11 +745,29 @@ if st.session_state.section == "Trigonométrica":
             fig_sig = plot_signal_multi_period(sym_intervals, period_T0, num_periods=3, animated_t=t_slider, theme=theme)
             st.plotly_chart(fig_sig, width="stretch")
             
-        # 2. Bottom plot: SINGLE Reconstruction Plot with Plotly JS animation
+        # 2. Middle plot & Joint Harmonic Table
         with st.container(border=True):
-            st.markdown("#### (b) Reconstrucción animada por armónicos (N = 1 a 30)")
-            fig_anim = plot_reconstruction_animated(t_plot, y_plot, s_step_graf['a0_val'], s_step_graf['an_list_num'], s_step_graf['bn_list_num'], period_T0, max_N=int(n_harm_g), theme=theme)
+            st.markdown("#### (b) Reconstrucción armónica x_N(t) y Tabla de Armónicos")
+            fig_anim = plot_reconstruction_animated(t_plot, y_plot, s_step['a0_val'], s_step['an_list_num'], s_step['bn_list_num'], period_T0, max_N=num_h_trig_graf, theme=theme)
             st.plotly_chart(fig_anim, width="stretch")
+            
+            st.markdown(rf"##### Tabla de armónicos ($n = 1 \dots {num_h_trig_graf}$):")
+            render_harmonic_table(s_step['table_rows'][:num_h_trig_graf], columns=[r"n", r"\omega_n", r"a_n", r"b_n"], key_suffix="trig_graficas_harm_table", theme=theme)
+
+        # 3. Bottom plot & Spectrum Table
+        with st.container(border=True):
+            st.markdown("#### (c) Espectros discretos de Magnitud y Fase")
+            st.markdown(rf"##### Tabla de coeficientes complejos y espectro ($n = 1 \dots {num_h_trig_graf}$):")
+            render_harmonic_table(conv['df_comparison'][:num_h_trig_graf], columns=[r"n", r"\omega_n", r"a_n", r"b_n", r"c_n", r"|c_n|", r"\text{Fase}"], key_suffix="trig_graficas_spec_table", theme=theme)
+            
+            st.markdown("##### Gráficas discretas de magnitud y fase:")
+            fig_spec = plot_magnitude_phase_spectrums(s_step['an_list_num'][:num_h_trig_graf], s_step['bn_list_num'][:num_h_trig_graf], s_step['a0_val'], period_T0, theme=theme)
+            st.plotly_chart(fig_spec, width="stretch")
+
+        col_back, col_blank = st.columns([1, 3])
+        with col_back:
+            if st.button("← Volver", key="btn_back_trig_graf"):
+                goto_view("Espectros de Magnitud y Fase")
 
 # -------------------------------------------------------------
 # SECCIÓN: EXPONENCIAL
@@ -809,11 +784,11 @@ elif st.session_state.section == "Exponencial":
         st.title("1. Coeficiente c0 (Término Promedio / DC)")
         render_unified_header()
         
-        s_step_exp = generate_step_by_step_exponential(sym_intervals, period_T0, num_table_harmonics=5, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        s_step_exp = generate_step_by_step_exponential(sym_intervals, period_T0, num_table_harmonics=10, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
         
         with st.container(border=True):
             st.markdown("### Desarrollo analítico paso a paso para c0")
-            st.caption(rf"Fórmula aplicada: $c_0 = \frac{{1}}{{T_0}} \int_{{-T_0/2}}^{{T_0/2}} x(t) \, dt$")
+            st.caption(rf"Fórmula aplicada: $c_0 = \\frac{{1}}{{T_0}} \\int_{{-T_0/2}}^{{T_0/2}} x(t) \\, dt$")
             
             for kind, content in s_step_exp['steps_c0']:
                 if kind == "md":
@@ -821,12 +796,13 @@ elif st.session_state.section == "Exponencial":
                 else:
                     st.latex(content)
                     
-            st.markdown("---")
-            st.markdown("#### Resultado final de c0:")
-            st.latex(s_step_exp['c0_exact_latex'])
             st.success(f"{s_step_exp['verification_msg']}")
             
-        col_next, col_blank = st.columns([2, 3])
+        col_back, col_next, col_blank = st.columns([1, 1, 2])
+        with col_back:
+            back_target = "Descomposición en Componentes" if calc_mode != "original" else "Datos de la señal"
+            if st.button("← Volver", key="btn_back_c0_exp"):
+                goto_view(back_target)
         with col_next:
             if st.button("Siguiente: Coeficientes cₙ ➔", key="btn_next_from_c0_exp"):
                 goto_view("Coeficientes cn")
@@ -835,15 +811,11 @@ elif st.session_state.section == "Exponencial":
         st.title("2. Coeficientes complejos cn")
         render_unified_header()
         
-        col_lbl, col_inp = st.columns([3, 2])
-        with col_inp:
-            num_h_cn = st.number_input("Cantidad de armónicos N (n = -N ... N):", min_value=1, max_value=50, value=10, step=1, key="num_h_cn_input")
-        
-        s_step_exp = generate_step_by_step_exponential(sym_intervals, period_T0, num_table_harmonics=int(num_h_cn), calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        s_step_exp = generate_step_by_step_exponential(sym_intervals, period_T0, num_table_harmonics=10, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
         
         with st.container(border=True):
             st.markdown("### Desarrollo analítico paso a paso para cn")
-            st.caption(rf"Fórmula aplicada: $c_n = \frac{{1}}{{T_0}} \int_{{-T_0/2}}^{{T_0/2}} x(t) e^{{-j n \omega_0 t}} \, dt$")
+            st.caption(rf"Fórmula aplicada: $c_n = \\frac{{1}}{{T_0}} \\int_{{-T_0/2}}^{{T_0/2}} x(t) e^{{-j n \\omega_0 t}} \\, dt$")
             
             for kind, content in s_step_exp['steps_cn']:
                 if kind == "md":
@@ -854,12 +826,11 @@ elif st.session_state.section == "Exponencial":
             st.markdown("---")
             st.markdown("#### Resultado final de cn:")
             st.latex(s_step_exp['cn_exact_latex'])
-            
-            if s_step_exp['table_rows']:
-                st.markdown("##### Tabla de coeficientes exponenciales (n = -N ... N):")
-                render_clean_harmonic_table(s_step_exp['table_rows'], key_suffix="cn_table", theme=theme)
                 
-        col_next, col_blank = st.columns([2, 3])
+        col_back, col_next, col_blank = st.columns([1, 1, 2])
+        with col_back:
+            if st.button("← Volver", key="btn_back_cn_exp"):
+                goto_view("Coeficiente c0")
         with col_next:
             if st.button("Siguiente: Espectros ➔", key="btn_next_from_cn_exp"):
                 goto_view("Espectros de Magnitud y Fase")
@@ -868,13 +839,12 @@ elif st.session_state.section == "Exponencial":
         st.title("3. Espectros discretos de magnitud y fase")
         render_unified_header()
         
-        col_lbl, col_inp = st.columns([3, 2])
-        with col_lbl:
-            st.markdown("### Tabla de coeficientes exponenciales y espectro")
-        with col_inp:
-            num_h_exp_spec = st.number_input("Cantidad de armónicos N (n = -N ... N):", min_value=1, max_value=50, value=10, step=1, key="num_h_spec_exp_input")
-        
-        s_step_exp_spec = generate_step_by_step_exponential(sym_intervals, period_T0, num_table_harmonics=int(num_h_exp_spec), calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        col_n1, col_n2 = st.columns([3, 1])
+        with col_n2:
+            num_h_exp_spec = st.number_input("Cantidad de armónicos N:", min_value=1, max_value=25, value=5, key="num_h_spec_exp_input")
+            
+        s_step_exp = generate_step_by_step_exponential(sym_intervals, period_T0, num_table_harmonics=num_h_exp_spec, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        exp_rows_spec = [r for r in s_step_exp['table_rows'] if -num_h_exp_spec <= r['n'] <= num_h_exp_spec]
         
         with st.container(border=True):
             st.markdown("### Desarrollo teórico del espectro complejo")
@@ -882,14 +852,18 @@ elif st.session_state.section == "Exponencial":
             st.latex(r"|c_n| = \sqrt{\text{Re}(c_n)^2 + \text{Im}(c_n)^2}, \quad \phi_n = \text{atan2}(\text{Im}(c_n), \text{Re}(c_n))")
             
         with st.container(border=True):
-            render_clean_harmonic_table(s_step_exp_spec['table_rows'], key_suffix="exp_spectrums_table", theme=theme)
+            st.markdown(f"### Tabla de coeficientes exponenciales y espectro (n = -{num_h_exp_spec} ... {num_h_exp_spec})")
+            render_harmonic_table(exp_rows_spec, columns=[r"n", r"\omega_n", r"c_n", r"|c_n|", r"\text{Fase}"], key_suffix="exp_spectrums_table", theme=theme)
             
         with st.container(border=True):
             st.markdown("### Gráficas discretas de magnitud y fase")
-            fig_spec = plot_magnitude_phase_spectrums(s_step_exp_spec['an_list_num'][:int(num_h_exp_spec)], s_step_exp_spec['bn_list_num'][:int(num_h_exp_spec)], s_step_exp_spec['c0_val'], period_T0, theme=theme)
+            fig_spec = plot_magnitude_phase_spectrums(s_step_exp['an_list_num'][:num_h_exp_spec], s_step_exp['bn_list_num'][:num_h_exp_spec], s_step_exp['c0_val'], period_T0, theme=theme)
             st.plotly_chart(fig_spec, width="stretch")
             
-        col_next, col_blank = st.columns([2, 3])
+        col_back, col_next, col_blank = st.columns([1, 1, 2])
+        with col_back:
+            if st.button("← Volver", key="btn_back_exp_spec"):
+                goto_view("Coeficientes cn")
         with col_next:
             if st.button("Siguiente: Gráficas de la Señal ➔", key="btn_next_from_exp_spectrums"):
                 goto_view("Gráficas")
@@ -898,32 +872,51 @@ elif st.session_state.section == "Exponencial":
         st.title("Gráficas y reconstrucción armónica")
         render_unified_header()
         
-        col_lbl, col_inp = st.columns([3, 2])
-        with col_inp:
-            n_harm_exp_g = st.number_input("Cantidad de armónicos N (1 a 50):", min_value=1, max_value=50, value=10, step=1, key="nharm_input_main_exp")
+        col_n1, col_n2 = st.columns([3, 1])
+        with col_n2:
+            num_h_exp_graf = st.number_input("Cantidad de armónicos N:", min_value=1, max_value=50, value=10, key="nharm_slider_exp_graficas")
             
-        s_step_exp_g = generate_step_by_step_exponential(sym_intervals, period_T0, num_table_harmonics=int(n_harm_exp_g), calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        s_step_exp = generate_step_by_step_exponential(sym_intervals, period_T0, num_table_harmonics=num_h_exp_graf, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        exp_rows_harm = [r for r in s_step_exp['table_rows'] if -num_h_exp_graf <= r['n'] <= num_h_exp_graf]
         
         with st.container(border=True):
             st.markdown("### Expresión completa de la Serie Exponencial de Fourier")
-            st.latex(s_step_exp_g['series_exp_latex'])
+            st.latex(s_step_exp['series_exp_latex'])
             
         t_plot = np.linspace(-1.5 * period_T0, 1.5 * period_T0, 1000)
         piecewise_expr = build_piecewise_sympy(sym_intervals, period=period_T0)
         y_plot = evaluate_periodic_signal(piecewise_expr, t_plot, t_start=-period_T0/2.0, period=period_T0)
         
-        # 1. Top plot: Señal Original x(t) en Varios Períodos (Clean single curve)
+        # 1. Top plot: Señal Original x(t) en Varios Períodos
         with st.container(border=True):
             st.markdown("#### (a) Señal Original x(t) en varios períodos")
-            t_slider = st.slider("Punto de prueba animado t [s]:", float(t_plot[0]), float(t_plot[-1]), 0.0, step=0.05, key="t_slider_plot_main_exp")
+            t_slider = st.slider("Punto de prueba animado t [s]:", float(t_plot[0]), float(t_plot[-1]), 0.0, step=0.05, key="t_slider_plot_exp_main")
             fig_sig = plot_signal_multi_period(sym_intervals, period_T0, num_periods=3, animated_t=t_slider, theme=theme)
             st.plotly_chart(fig_sig, width="stretch")
             
-        # 2. Bottom plot: SINGLE Reconstruction Plot with Plotly JS animation
+        # 2. Middle plot & Joint Exponential Harmonic Table
         with st.container(border=True):
-            st.markdown("#### (b) Reconstrucción animada por armónicos (N = 1 a 30)")
-            fig_anim = plot_reconstruction_animated(t_plot, y_plot, s_step_exp_g['c0_val'], s_step_exp_g['an_list_num'], s_step_exp_g['bn_list_num'], period_T0, max_N=int(n_harm_exp_g), theme=theme)
+            st.markdown("#### (b) Reconstrucción armónica x_N(t) y Tabla de Coeficientes Exponenciales")
+            fig_anim = plot_reconstruction_animated(t_plot, y_plot, s_step_exp['c0_val'], s_step_exp['an_list_num'], s_step_exp['bn_list_num'], period_T0, max_N=num_h_exp_graf, theme=theme)
             st.plotly_chart(fig_anim, width="stretch")
+            
+            st.markdown(rf"##### Tabla de coeficientes exponenciales ($n = -{num_h_exp_graf} \dots {num_h_exp_graf}$):")
+            render_harmonic_table(exp_rows_harm, columns=[r"n", r"\omega_n", r"c_n", r"|c_n|"], key_suffix="exp_graficas_harm_table", theme=theme)
+
+        # 3. Bottom plot & Exponential Spectrum Table
+        with st.container(border=True):
+            st.markdown("#### (c) Espectros discretos de Magnitud y Fase")
+            st.markdown(rf"##### Tabla de coeficientes exponenciales y espectro ($n = -{num_h_exp_graf} \dots {num_h_exp_graf}$):")
+            render_harmonic_table(exp_rows_harm, columns=[r"n", r"\omega_n", r"c_n", r"|c_n|", r"\text{Fase}"], key_suffix="exp_graficas_spec_table", theme=theme)
+            
+            st.markdown("##### Gráficas discretas de magnitud y fase:")
+            fig_spec = plot_magnitude_phase_spectrums(s_step_exp['an_list_num'][:num_h_exp_graf], s_step_exp['bn_list_num'][:num_h_exp_graf], s_step_exp['c0_val'], period_T0, theme=theme)
+            st.plotly_chart(fig_spec, width="stretch")
+
+        col_back, col_blank = st.columns([1, 3])
+        with col_back:
+            if st.button("← Volver", key="btn_back_exp_graf"):
+                goto_view("Espectros de Magnitud y Fase")
 
 # -------------------------------------------------------------
 # SECCIÓN: TRANSFORMADA DE FOURIER

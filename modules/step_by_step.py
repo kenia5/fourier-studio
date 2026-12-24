@@ -7,28 +7,10 @@ import streamlit as st
 t = sp.Symbol('t', real=True)
 n = sp.Symbol('n', integer=True, positive=True)
 
-def safe_simplify(expr):
-    if expr is None:
-        return None
-    try:
-        return sp.simplify(expr)
-    except Exception:
-        return expr
-
-def to_sym(val):
-    if isinstance(val, (sp.Expr, sp.Symbol, sp.Integer, sp.Rational)):
-        return val
-    try:
-        num = float(val)
-        if abs(num - float(sp.pi)) < 1e-5:
-            return sp.pi
-        elif abs(num - 2 * float(sp.pi)) < 1e-5:
-            return 2 * sp.pi
-        elif abs(num - float(sp.pi) / 2) < 1e-5:
-            return sp.pi / 2
-        return sp.nsimplify(num, rational=True)
-    except Exception:
-        return sp.sympify(val)
+from modules.formato import (
+    fmt_ltx, fmt_angulo, tabla_latex, safe_simplify, to_sym,
+    is_clean_sym, get_exact_w0_sym, get_exact_w0_str, fmt_num
+)
 
 def _to_sympy_expr(val):
     if val is None:
@@ -42,19 +24,7 @@ def _to_sympy_expr(val):
         return parse_expression(val)
     return sp.sympify(val)
 
-def fmt_num(val) -> str:
-    s_val = to_sym(val)
-    return sp.latex(s_val)
-
-def get_exact_w0_sym(period):
-    p_sym = to_sym(period)
-    return safe_simplify(2 * sp.pi / p_sym)
-
-def get_exact_w0_str(period: float) -> str:
-    w0_s = get_exact_w0_sym(period)
-    return sp.latex(w0_s)
-
-def build_piecewise_latex(intervals: list) -> str:
+def build_piecewise_latex(intervals: list, var_label: str = "x(t)") -> str:
     lines = []
     sorted_intervals = sorted(intervals, key=lambda x: float(x['t1']))
     for item in sorted_intervals:
@@ -62,73 +32,7 @@ def build_piecewise_latex(intervals: list) -> str:
         expr_sym = _to_sympy_expr(item['expr'])
         lines.append(rf"{sp.latex(expr_sym)}, & {fmt_num(t1)} \le t < {fmt_num(t2)}")
     body = r" \\ ".join(lines)
-    return r"x(t) = \begin{cases} " + body + r" \end{cases}"
-
-def is_clean_sym(expr):
-    if expr is None:
-        return False
-    try:
-        if isinstance(expr, (int, float)):
-            f = float(expr)
-            return abs(f - round(f)) < 1e-4
-        for atom in expr.atoms():
-            if isinstance(atom, sp.Integer):
-                if abs(int(atom)) > 9999: return False
-            elif isinstance(atom, sp.Rational):
-                if abs(int(atom.p)) > 9999 or abs(int(atom.q)) > 9999: return False
-            elif isinstance(atom, sp.Float):
-                f = float(atom)
-                if not abs(f - round(f)) < 1e-4: return False
-        lat = str(expr)
-        if len(lat) > 40: return False
-        return True
-    except Exception:
-        return False
-
-def format_cell_clean(sym_val, num_val):
-    if abs(num_val) < 1e-6:
-        return "0"
-    if sym_val is not None and sym_val != 0 and is_clean_sym(sym_val):
-        s = str(safe_simplify(sym_val))
-        s = re.sub(r'\bI\b', 'j', s)
-        s = s.replace('$', '').replace('\\frac', '').strip()
-        return s
-    s = f"{num_val:.4f}".rstrip('0').rstrip('.')
-    return s
-
-def format_complex_numeric(ck_eval):
-    if abs(ck_eval) < 1e-6:
-        return "0.0000"
-    r = ck_eval.real
-    i = ck_eval.imag
-    if abs(i) < 1e-6:
-        return f"{r:.4f}"
-    elif abs(r) < 1e-6:
-        sign = "-" if i < 0 else ""
-        return f"{sign}j{abs(i):.4f}"
-    else:
-        sign = " - " if i < 0 else " + "
-        return f"{r:.4f}{sign}j{abs(i):.4f}"
-
-def format_complex_cell_clean(ck_sym, ck_eval):
-    if abs(ck_eval) < 1e-6:
-        return "0"
-    if ck_sym is not None and ck_sym != 0 and is_clean_sym(ck_sym):
-        s = str(safe_simplify(ck_sym))
-        s = re.sub(r'\bI\b', 'j', s)
-        s = s.replace('$', '').replace('\\frac', '').strip()
-        return s
-    return format_complex_numeric(ck_eval)
-
-def get_sym_num_val(sym_expr):
-    if sym_expr is None:
-        return 0.0
-    try:
-        if hasattr(sym_expr, 'free_symbols') and not sym_expr.free_symbols and hasattr(sym_expr, 'evalf'):
-            return float(sym_expr.evalf())
-    except Exception:
-        pass
-    return 0.0
+    return rf"{var_label} = \begin{{cases}} " + body + r" \end{cases}"
 
 def pieza_en(ivs, a, b):
     mid = (float(a) + float(b)) / 2.0
@@ -161,6 +65,22 @@ def componente(ivs, period, tipo):  # tipo = 'par' o 'impar'
             'sympy': e
         })
     return out
+
+def safe_complex_eval(expr):
+    if expr is None:
+        return 0.0 + 0.0j
+    try:
+        if isinstance(expr, (int, float, np.number)):
+            f = float(expr)
+            return complex(f, 0.0) if np.isfinite(f) else 0.0 + 0.0j
+        if isinstance(expr, complex):
+            return expr if np.isfinite(expr.real) and np.isfinite(expr.imag) else 0.0 + 0.0j
+        c = complex(expr.evalf())
+        r = c.real if np.isfinite(c.real) and abs(c.real) > 1e-12 else 0.0
+        i = c.imag if np.isfinite(c.imag) and abs(c.imag) > 1e-12 else 0.0
+        return complex(r, i)
+    except Exception:
+        return 0.0 + 0.0j
 
 @st.cache_data
 def generate_step_by_step_fourier(intervals: list, period: float, num_table_harmonics: int = 10, calc_mode: str = "original", use_shortcut: bool = False, _sinusoid_info: dict = None):
@@ -218,7 +138,7 @@ def generate_step_by_step_fourier(intervals: list, period: float, num_table_harm
             
             cn_k = safe_simplify((ak_s - sp.I * bk_s) / 2)
             c_minus_k = safe_simplify((ak_s + sp.I * bk_s) / 2)
-            steps_cn.append(("latex", rf"c_{{{nk}}} = \frac{{a_{{{nk}}} - j b_{{{nk}}}}}{{2}} = {sp.latex(cn_k)}, \quad c_{{-{nk}}} = c_{{{nk}}}^* = {sp.latex(c_minus_k)}"))
+            steps_cn.append(("latex", rf"c_{{{nk}}} = \frac{{a_{{{nk}}} - j b_{{{nk}}}}}{{2}} = {sp.latex(cn_k, imaginary_unit='j')}, \quad c_{{-{nk}}} = c_{{{nk}}}^* = {sp.latex(c_minus_k, imaginary_unit='j')}"))
             
             if ak_s != 0:
                 an_terms_latex.append(rf"a_{{{nk}}} = {sp.latex(ak_s)}")
@@ -250,17 +170,29 @@ def generate_step_by_step_fourier(intervals: list, period: float, num_table_harm
                 
             an_list_num.append(ak_num)
             bn_list_num.append(bk_num)
-            
-            if k <= num_table_harmonics:
-                table_rows.append({
-                    'n': k,
-                    'ω_n': f"{format_cell_clean(safe_simplify(k * w0_sym), k * w0_val)} rad/s",
-                    'a_n': format_cell_clean(ak_s, ak_num),
-                    'b_n': format_cell_clean(bk_s, bk_num),
-                    'w_n_num': f"{k * w0_val:.4f} rad/s",
-                    'a_n_num': f"{ak_num:.4f}",
-                    'b_n_num': f"{bk_num:.4f}"
-                })
+
+            ck_s = safe_simplify((ak_s - sp.I * bk_s) / 2)
+            ck_c = safe_complex_eval(ck_s)
+            abs_ck_s = safe_simplify(sp.Abs(ck_s))
+            abs_ck_num = abs(ck_c)
+            ph_s = safe_simplify(sp.arg(ck_s)) if ck_s != 0 else sp.sympify(0)
+            ph_num = np.angle(ck_c) if abs_ck_num > 1e-6 else 0.0
+
+            table_rows.append({
+                'n': k,
+                'w_s': safe_simplify(k * w0_sym),
+                'w_num': k * w0_val,
+                'a_s': ak_s,
+                'a_num': ak_num,
+                'b_s': bk_s,
+                'b_num': bk_num,
+                'c_s': ck_s,
+                'c_num': ck_c,
+                'abs_c_s': abs_ck_s,
+                'abs_c_num': abs_ck_num,
+                'ph_s': ph_s,
+                'ph_num': ph_num
+            })
             
         verification_msg = f"✔ Verificado por identificación directa | a₀ = {sp.latex(dc_sym)}"
         
@@ -282,7 +214,7 @@ def generate_step_by_step_fourier(intervals: list, period: float, num_table_harm
             'interval_used_str': f"[-T_0/2, T_0/2] = [{fmt_num(-period/2.0)}, {fmt_num(period/2.0)}]",
             'factor_used_str': r"\frac{1}{T_0}",
             'func_used_str': "x(t) (Suma de senoides)",
-            'table_se_integrara': [{'Tramo': f"(-T0/2, T0/2)", 'Intervalo': f"[{fmt_num(-period/2.0)}, {fmt_num(period/2.0)}]", 'Función x(t)': format_cell_clean(_sinusoid_info['sympy_expr'], get_sym_num_val(_sinusoid_info['sympy_expr']))}]
+            'table_se_integrara': [{r'\text{Tramo}': f"(-T0/2, T0/2)", r'\text{Intervalo}': f"[{fmt_num(-period/2.0)}, {fmt_num(period/2.0)}]", r'\text{Función } x(t)': fmt_ltx(_sinusoid_info['sympy_expr'])}]
         }
 
     # -------------------------------------------------------------
@@ -366,17 +298,17 @@ def generate_step_by_step_fourier(intervals: list, period: float, num_table_harm
     for item in active_intervals:
         if 'xa' in item and 'xr' in item:
             table_se_integrara.append({
-                'Tramo': f"({fmt_num(item['t1'])}, {fmt_num(item['t2'])})",
-                'Intervalo': f"[{fmt_num(item['t1'])}, {fmt_num(item['t2'])}]",
-                'x(t)': format_cell_clean(item['xa'], get_sym_num_val(item['xa'])),
-                'x(-t)': format_cell_clean(item['xr'], get_sym_num_val(item['xr'])),
-                'f(t) integrada': format_cell_clean(item['sympy'], get_sym_num_val(item['sympy']))
+                r'\text{Tramo}': f"({fmt_num(item['t1'])}, {fmt_num(item['t2'])})",
+                r'\text{Intervalo}': f"[{fmt_num(item['t1'])}, {fmt_num(item['t2'])}]",
+                r'x(t)': fmt_ltx(item['xa']),
+                r'x(-t)': fmt_ltx(item['xr']),
+                r'\text{Función integrada}': fmt_ltx(item['sympy'])
             })
         else:
             table_se_integrara.append({
-                'Tramo': f"({fmt_num(item['t1'])}, {fmt_num(item['t2'])})",
-                'Intervalo': f"[{fmt_num(item['t1'])}, {fmt_num(item['t2'])}]",
-                'Función x(t)': format_cell_clean(item['sympy'], get_sym_num_val(item['sympy']))
+                r'\text{Tramo}': f"({fmt_num(item['t1'])}, {fmt_num(item['t2'])})",
+                r'\text{Intervalo}': f"[{fmt_num(item['t1'])}, {fmt_num(item['t2'])}]",
+                r'\text{Función } x(t)': fmt_ltx(item['sympy'])
             })
         
     steps_a0, steps_an, steps_bn, steps_cn = [], [], [], []
@@ -489,7 +421,7 @@ def generate_step_by_step_fourier(intervals: list, period: float, num_table_harm
     steps_bn.append(("latex", rf"b_n = {an_factor_str} \int f(t) \sin(n \omega_0 t) \, dt \quad \text{{con }} \omega_0 = {w0_latex_str}"))
     
     if (calc_mode == "even") or (parity == 'PAR' and calc_mode == "original"):
-        steps_bn.append(("md", "El producto f(t)·sin(nω₀t) es impar, por lo que su integral se anula strictly."))
+        steps_bn.append(("md", "El producto f(t)·sin(nω₀t) es impar, por lo que su integral se anula estrictamente."))
         steps_bn.append(("latex", r"b_n = 0 \quad \forall n \ge 1"))
         bn_exact_latex = r"b_n = 0 \quad \forall n \ge 1"
         total_bn_sym = sp.sympify(0)
@@ -550,45 +482,56 @@ def generate_step_by_step_fourier(intervals: list, period: float, num_table_harm
     if total_an_sym != 0 or total_bn_sym != 0:
         cn_expr = safe_simplify((total_an_sym - sp.I * total_bn_sym) / 2)
         c_minus_n_expr = safe_simplify((total_an_sym + sp.I * total_bn_sym) / 2)
-        steps_cn.append(("latex", rf"c_n = \frac{{a_n - j b_n}}{{2}} = \frac{{\left({sp.latex(total_an_sym)}\right) - j\left({sp.latex(total_bn_sym)}\right)}}{{2}} = {sp.latex(cn_expr)}"))
-        steps_cn.append(("latex", rf"c_{{-n}} = c_n^* = \frac{{a_n + j b_n}}{{2}} = {sp.latex(c_minus_n_expr)}"))
+        steps_cn.append(("latex", rf"c_n = \frac{{a_n - j b_n}}{{2}} = \frac{{\left({sp.latex(total_an_sym)}\right) - j\left({sp.latex(total_bn_sym)}\right)}}{{2}} = {sp.latex(cn_expr, imaginary_unit='j')}"))
+        steps_cn.append(("latex", rf"c_{{-n}} = c_n^* = \frac{{a_n + j b_n}}{{2}} = {sp.latex(c_minus_n_expr, imaginary_unit='j')}"))
     else:
         steps_cn.append(("latex", r"c_n = 0 \quad \forall n \neq 0"))
 
     # Table n=1..max_h
-    max_h = max(num_table_harmonics, 50)
     table_rows = []
     an_list_num, bn_list_num = [], []
+    max_h = max(num_table_harmonics, 50)
     for k in range(1, max_h + 1):
         if calc_mode == "even":
             ak_s = safe_simplify(total_an_sym.subs(n, k)) if total_an_sym != 0 else sp.sympify(0)
             bk_s = sp.sympify(0)
-            ak_num = float(ak_s.evalf())
-            bk_num = 0.0
         elif calc_mode == "odd":
             ak_s = sp.sympify(0)
             bk_s = safe_simplify(total_bn_sym.subs(n, k)) if total_bn_sym != 0 else sp.sympify(0)
-            ak_num = 0.0
-            bk_num = float(bk_s.evalf())
         else:
             ak_s = safe_simplify(total_an_sym.subs(n, k)) if total_an_sym != 0 else sp.sympify(0)
             bk_s = safe_simplify(total_bn_sym.subs(n, k)) if total_bn_sym != 0 else sp.sympify(0)
-            ak_num = float(ak_s.evalf())
-            bk_num = float(bk_s.evalf())
-            
+
+        ak_c = safe_complex_eval(ak_s)
+        bk_c = safe_complex_eval(bk_s)
+        ak_num = ak_c.real
+        bk_num = bk_c.real
+
         an_list_num.append(ak_num)
         bn_list_num.append(bk_num)
-        
-        if k <= num_table_harmonics:
-            table_rows.append({
-                'n': k,
-                'ω_n': f"{format_cell_clean(safe_simplify(k * w0_sym), k * w0_val)} rad/s",
-                'a_n': format_cell_clean(ak_s, ak_num),
-                'b_n': format_cell_clean(bk_s, bk_num),
-                'w_n_num': f"{k * w0_val:.4f} rad/s",
-                'a_n_num': f"{ak_num:.4f}",
-                'b_n_num': f"{bk_num:.4f}"
-            })
+
+        ck_s = safe_simplify((ak_s - sp.I * bk_s) / 2)
+        ck_c = safe_complex_eval(ck_s)
+        abs_ck_s = safe_simplify(sp.Abs(ck_s))
+        abs_ck_num = abs(ck_c)
+        ph_s = safe_simplify(sp.arg(ck_s)) if ck_s != 0 else sp.sympify(0)
+        ph_num = np.angle(ck_c) if abs_ck_num > 1e-6 else 0.0
+
+        table_rows.append({
+            'n': k,
+            'w_s': safe_simplify(k * w0_sym),
+            'w_num': k * w0_val,
+            'a_s': ak_s,
+            'a_num': ak_num,
+            'b_s': bk_s,
+            'b_num': bk_num,
+            'c_s': ck_s,
+            'c_num': ck_c,
+            'abs_c_s': abs_ck_s,
+            'abs_c_num': abs_ck_num,
+            'ph_s': ph_s,
+            'ph_num': ph_num
+        })
         
     sci_a0 = (1.0 / period) * sum(quad(sp.lambdify(t, parse_expression(item['expr']), 'numpy'), float(item['t1']), float(item['t2']))[0] for item in sorted_intervals)
     verification_msg = f"✔ Verificado con SciPy quad | a₀ = {sp.latex(to_sym(sci_a0))}"
@@ -634,7 +577,7 @@ def generate_step_by_step_fourier(intervals: list, period: float, num_table_harm
     }
 
 @st.cache_data
-def generate_step_by_step_exponential(intervals: list, period: float, num_table_harmonics: int = 5, calc_mode: str = "original", use_shortcut: bool = False, _sinusoid_info: dict = None):
+def generate_step_by_step_exponential(intervals: list, period: float, num_table_harmonics: int = 10, calc_mode: str = "original", use_shortcut: bool = False, _sinusoid_info: dict = None):
     from modules.parser import parse_expression
     from modules.symmetry import analyze_method1_direct
     
@@ -678,13 +621,14 @@ def generate_step_by_step_exponential(intervals: list, period: float, num_table_
             cn_k = safe_simplify((ak_s - sp.I * bk_s) / 2)
             c_minus_k = safe_simplify((ak_s + sp.I * bk_s) / 2)
             
-            steps_cn.append(("latex", rf"c_{{{nk}}} = \frac{{a_{{{nk}}} - j b_{{{nk}}}}}{{2}} = {sp.latex(cn_k)}, \quad c_{{-{nk}}} = c_{{{nk}}}^* = {sp.latex(c_minus_k)} \quad (\text{{para }} \omega_{{{nk}}} = {sp.latex(wk)} \text{{ rad/s}})"))
+            steps_cn.append(("latex", rf"c_{{{nk}}} = \frac{{a_{{{nk}}} - j b_{{{nk}}}}}{{2}} = {sp.latex(cn_k, imaginary_unit='j')}, \quad c_{{-{nk}}} = c_{{{nk}}}^* = {sp.latex(c_minus_k, imaginary_unit='j')} \quad (\text{{para }} \omega_{{{nk}}} = {sp.latex(wk)} \text{{ rad/s}})"))
             
         steps_cn.append(("md", "Todos los demás coeficientes $c_n$ son cero."))
         steps_cn.append(("latex", r"c_n = 0 \quad \forall n \neq 0, \pm n_k"))
         
         series_exp_latex = rf"x(t) = {sp.latex(_sinusoid_info['sympy_expr'])}"
         
+        table_rows = []
         an_list_num, bn_list_num = [], []
         max_h = max(num_table_harmonics, 50)
         for k in range(1, max_h + 1):
@@ -697,41 +641,45 @@ def generate_step_by_step_exponential(intervals: list, period: float, num_table_
             an_list_num.append(ak_num)
             bn_list_num.append(bk_num)
             
-        table_rows = []
-        for k in range(-num_table_harmonics, num_table_harmonics + 1):
+        for k in range(-max_h, max_h + 1):
             abs_k = abs(k)
             comp_k = next((c for c in components if c['n'] == abs_k), None)
             if k == 0:
                 ck_s = dc_sym
-                ck_eval = dc_term
+                ck_c = safe_complex_eval(dc_sym)
             elif comp_k:
                 ak_s, bk_s = comp_k['ak_sym'], comp_k['bk_sym']
                 if k > 0:
                     ck_s = safe_simplify((ak_s - sp.I * bk_s) / 2)
                 else:
                     ck_s = safe_simplify((ak_s + sp.I * bk_s) / 2)
-                ck_eval = complex(ck_s.evalf())
+                ck_c = safe_complex_eval(ck_s)
             else:
                 ck_s = sp.sympify(0)
-                ck_eval = 0.0
+                ck_c = 0.0 + 0.0j
                 
-            mag_k = abs(ck_eval)
-            ph_rad = np.angle(ck_eval) if abs(mag_k) > 1e-6 else 0.0
-            ph_deg = np.degrees(ph_rad)
-            
+            abs_ck_s = safe_simplify(sp.Abs(ck_s))
+            abs_ck_num = abs(ck_c)
+            ph_s = safe_simplify(sp.arg(ck_s)) if ck_s != 0 else sp.sympify(0)
+            ph_num = np.angle(ck_c) if abs_ck_num > 1e-6 else 0.0
+
+            ak_s = safe_simplify(2 * sp.re(ck_s))
+            bk_s = safe_simplify(-2 * sp.im(ck_s))
+
             table_rows.append({
                 'n': k,
-                'ω_n': f"{format_cell_clean(safe_simplify(k * w0_sym), k * w0_val)} rad/s",
-                'c_n': format_complex_cell_clean(ck_s, ck_eval),
-                '|c_n|': format_cell_clean(safe_simplify(to_sym(mag_k)), mag_k),
-                'Fase ∠c_n (rad)': format_cell_clean(safe_simplify(to_sym(ph_rad)), ph_rad),
-                'Fase ∠c_n (°)': f"{ph_deg:.2f}°",
-                'w_n_num': f"{k * w0_val:.4f} rad/s",
-                'c_n_num': format_complex_numeric(ck_eval),
-                '|c_n|_num': f"{mag_k:.4f}",
-                'Fase_rad_num': f"{ph_rad:.4f}",
-                'φ_n_deg_num': f"{ph_deg:.2f}°",
-                'Fase_deg_num': f"{ph_deg:.2f}°"
+                'w_s': safe_simplify(k * w0_sym),
+                'w_num': k * w0_val,
+                'a_s': ak_s,
+                'a_num': 2.0 * ck_c.real,
+                'b_s': bk_s,
+                'b_num': -2.0 * ck_c.imag,
+                'c_s': ck_s,
+                'c_num': ck_c,
+                'abs_c_s': abs_ck_s,
+                'abs_c_num': abs_ck_num,
+                'ph_s': ph_s,
+                'ph_num': ph_num
             })
             
         verification_msg = f"✔ Verificado por identificación exponencial directa | c₀ = {sp.latex(dc_sym)}"
@@ -745,12 +693,20 @@ def generate_step_by_step_exponential(intervals: list, period: float, num_table_
             'table_rows': table_rows,
             'an_list_num': an_list_num,
             'bn_list_num': bn_list_num,
-            'verification_msg': verification_msg
+            'verification_msg': verification_msg,
+            'interval_used_str': f"[-T_0/2, T_0/2] = [{fmt_num(-period/2.0)}, {fmt_num(period/2.0)}]",
+            'factor_used_str': r"\frac{1}{T_0}",
+            'func_used_str': "x(t) (Suma de senoides)",
+            'table_se_integrara': [{r'\text{Tramo}': f"(-T0/2, T0/2)", r'\text{Intervalo}': f"[{fmt_num(-period/2.0)}, {fmt_num(period/2.0)}]", r'\text{Función } x(t)': fmt_ltx(_sinusoid_info['sympy_expr'])}]
         }
 
     # -------------------------------------------------------------
     # CASE B: SEÑAL DEFINIDA POR TRAMOS (INTEGRACIÓN SIMBÓLICA EXPONENCIAL DIRECTA)
     # -------------------------------------------------------------
+    sorted_intervals = sorted(intervals, key=lambda x: float(x['t1']))
+    m1 = analyze_method1_direct(sorted_intervals, period)
+    parity = m1['parity']
+    
     if calc_mode == "even":
         comp_ivs = componente(sorted_intervals, period, 'par')
         if use_shortcut:
@@ -825,17 +781,17 @@ def generate_step_by_step_exponential(intervals: list, period: float, num_table_
     for item in active_intervals:
         if 'xa' in item and 'xr' in item:
             table_se_integrara.append({
-                'Tramo': f"({fmt_num(item['t1'])}, {fmt_num(item['t2'])})",
-                'Intervalo': f"[{fmt_num(item['t1'])}, {fmt_num(item['t2'])}]",
-                'x(t)': format_cell_clean(item['xa'], get_sym_num_val(item['xa'])),
-                'x(-t)': format_cell_clean(item['xr'], get_sym_num_val(item['xr'])),
-                'f(t) integrada': format_cell_clean(item['sympy'], get_sym_num_val(item['sympy']))
+                r'\text{Tramo}': f"({fmt_num(item['t1'])}, {fmt_num(item['t2'])})",
+                r'\text{Intervalo}': f"[{fmt_num(item['t1'])}, {fmt_num(item['t2'])}]",
+                r'x(t)': fmt_ltx(item['xa']),
+                r'x(-t)': fmt_ltx(item['xr']),
+                r'\text{Función integrada}': fmt_ltx(item['sympy'])
             })
         else:
             table_se_integrara.append({
-                'Tramo': f"({fmt_num(item['t1'])}, {fmt_num(item['t2'])})",
-                'Intervalo': f"[{fmt_num(item['t1'])}, {fmt_num(item['t2'])}]",
-                'Función x(t)': format_cell_clean(item['sympy'], get_sym_num_val(item['sympy']))
+                r'\text{Tramo}': f"({fmt_num(item['t1'])}, {fmt_num(item['t2'])})",
+                r'\text{Intervalo}': f"[{fmt_num(item['t1'])}, {fmt_num(item['t2'])}]",
+                r'\text{Función } x(t)': fmt_ltx(item['sympy'])
             })
         
     steps_c0, steps_cn = [], []
@@ -845,7 +801,7 @@ def generate_step_by_step_exponential(intervals: list, period: float, num_table_
     steps_c0.append(("latex", rf"c_0 = {c0_factor_str} \int_{{-T_0/2}}^{{T_0/2}} f(t) \, dt"))
     
     if (calc_mode == "odd") or (parity == 'IMPAR' and calc_mode == "original"):
-        steps_c0.append(("md", "La función integrada es **IMPAR**, por lo que la integral sobre un intervalo simétrico se anula strictly."))
+        steps_c0.append(("md", "La función integrada es **IMPAR**, por lo que la integral sobre un intervalo simétrico se anula estrictamente."))
         steps_c0.append(("latex", r"c_0 = 0"))
         c0_val, c0_half = 0.0, 0.0
         c0_exact_latex = r"c_0 = 0"
@@ -941,7 +897,7 @@ def generate_step_by_step_exponential(intervals: list, period: float, num_table_
         tot_cn = tot_cn.rewrite(sp.sin)
         tot_cn = tot_cn.subs(sp.exp(sp.I * n * sp.pi), (-1)**n).subs(sp.exp(-sp.I * n * sp.pi), (-1)**n)
         total_cn_sym = safe_simplify(tot_cn)
-        cn_exact_latex = rf"c_n = {sp.latex(total_cn_sym)}"
+        cn_exact_latex = rf"c_n = {sp.latex(total_cn_sym, imaginary_unit='j')}"
     except Exception:
         total_cn_sym = sp.sympify(0)
         cn_exact_latex = r"c_n = \text{Evaluación numérica}"
@@ -951,51 +907,64 @@ def generate_step_by_step_exponential(intervals: list, period: float, num_table_
     
     c_minus_n_sym = safe_simplify(total_cn_sym.subs(sp.I, -sp.I))
     steps_cn.append(("md", r"Propiedad de conjugación simétrica para señales reales ($c_{-n} = c_n^*$):"))
-    steps_cn.append(("latex", rf"c_{{-n}} = c_n^* = {sp.latex(c_minus_n_sym)}"))
+    steps_cn.append(("latex", rf"c_{{-n}} = c_n^* = {sp.latex(c_minus_n_sym, imaginary_unit='j')}"))
     
-    series_exp_latex = rf"{series_label} = \sum_{{n=-\infty}}^{{\infty}} c_n e^{{j n \omega_0 t}} = {sp.latex(c0_sym_val)} + \sum_{{n \neq 0}} \left( {sp.latex(total_cn_sym)} \right) e^{{j n \omega_0 t}}"
+    series_exp_latex = rf"{series_label} = \sum_{{n=-\infty}}^{{\infty}} c_n e^{{j n \omega_0 t}} = {sp.latex(c0_sym_val)} + \sum_{{n \neq 0}} \left( {sp.latex(total_cn_sym, imaginary_unit='j')} \right) e^{{j n \omega_0 t}}"
     
     # Compute an_list_num and bn_list_num for reconstruction/plots
     an_list_num, bn_list_num = [], []
     max_h = max(num_table_harmonics, 50)
     for k in range(1, max_h + 1):
         ck_s = safe_simplify(total_cn_sym.subs(n, k)) if total_cn_sym != 0 else sp.sympify(0)
-        ck_eval = complex(ck_s.evalf())
-        an_list_num.append(2.0 * ck_eval.real)
-        bn_list_num.append(-2.0 * ck_eval.imag)
+        ck_c = safe_complex_eval(ck_s)
+        an_list_num.append(2.0 * ck_c.real)
+        bn_list_num.append(-2.0 * ck_c.imag)
         
-    # Table for n = -num_table_harmonics .. num_table_harmonics
+    # Table for n = -max_h .. max_h
     table_rows = []
-    for k in range(-num_table_harmonics, num_table_harmonics + 1):
+    for k in range(-max_h, max_h + 1):
+        w_k_s = safe_simplify(k * w0_sym)
+        w_k_num = k * w0_val
+
         if k == 0:
             ck_s = c0_sym_val
-            ck_eval = c0_val
+            ck_c = safe_complex_eval(c0_sym_val)
         elif k > 0:
             ck_s = safe_simplify(total_cn_sym.subs(n, k)) if total_cn_sym != 0 else sp.sympify(0)
-            ck_eval = complex(ck_s.evalf())
+            ck_c = safe_complex_eval(ck_s)
         else:
             abs_k = abs(k)
             c_pos_s = safe_simplify(total_cn_sym.subs(n, abs_k)) if total_cn_sym != 0 else sp.sympify(0)
             ck_s = safe_simplify(c_pos_s.subs(sp.I, -sp.I))
-            ck_eval = complex(ck_s.evalf())
-            
-        mag_k = abs(ck_eval)
-        ph_rad = np.angle(ck_eval) if abs(mag_k) > 1e-6 else 0.0
-        ph_deg = np.degrees(ph_rad)
-        
+            ck_c = safe_complex_eval(ck_s)
+
+        abs_ck_s = safe_simplify(sp.Abs(ck_s))
+        abs_ck_num = abs(ck_c)
+
+        if ck_s == 0:
+            ph_s = sp.sympify(0)
+            ph_num = 0.0
+        else:
+            ph_s = safe_simplify(sp.arg(ck_s))
+            ph_num = np.angle(ck_c) if abs_ck_num > 1e-6 else 0.0
+
+        ak_s = safe_simplify(2 * sp.re(ck_s))
+        bk_s = safe_simplify(-2 * sp.im(ck_s))
+
         table_rows.append({
             'n': k,
-            'ω_n': f"{format_cell_clean(safe_simplify(k * w0_sym), k * w0_val)} rad/s",
-            'c_n': format_complex_cell_clean(ck_s, ck_eval),
-            '|c_n|': format_cell_clean(safe_simplify(to_sym(mag_k)), mag_k),
-            'Fase ∠c_n (rad)': format_cell_clean(safe_simplify(to_sym(ph_rad)), ph_rad),
-            'Fase ∠c_n (°)': f"{ph_deg:.2f}°",
-            'w_n_num': f"{k * w0_val:.4f} rad/s",
-            'c_n_num': format_complex_numeric(ck_eval),
-            '|c_n|_num': f"{mag_k:.4f}",
-            'Fase_rad_num': f"{ph_rad:.4f}",
-            'φ_n_deg_num': f"{ph_deg:.2f}°",
-            'Fase_deg_num': f"{ph_deg:.2f}°"
+            'w_s': w_k_s,
+            'w_num': w_k_num,
+            'a_s': ak_s,
+            'a_num': 2.0 * ck_c.real,
+            'b_s': bk_s,
+            'b_num': -2.0 * ck_c.imag,
+            'c_s': ck_s,
+            'c_num': ck_c,
+            'abs_c_s': abs_ck_s,
+            'abs_c_num': abs_ck_num,
+            'ph_s': ph_s,
+            'ph_num': ph_num
         })
         
     sci_c0 = (1.0 / period) * sum(quad(sp.lambdify(t, parse_expression(item['expr']), 'numpy'), float(item['t1']), float(item['t2']))[0] for item in sorted_intervals)

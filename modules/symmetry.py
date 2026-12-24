@@ -1,4 +1,5 @@
 import sympy as sp
+from modules.formato import fmt_ltx
 
 t = sp.Symbol('t', real=True)
 
@@ -48,12 +49,12 @@ def analyze_method1_direct(intervals: list, period: float):
         if not is_odd: is_odd_all = False
             
         table_rows.append({
-            'tramo_orig': f"({t1:.2f}, {t2:.2f})",
-            'x_t': sp.latex(expr),
-            'tramo_ref': f"({ref_t1:.2f}, {ref_t2:.2f})",
-            'x_minus_t': sp.latex(ref_expr_minus_t),
-            'is_even': "✓ Sí" if is_even else "✗ No",
-            'is_odd': "✓ Sí" if is_odd else "✗ No"
+            r"\text{Tramo } (t_1, t_2)": rf"({fmt_ltx(t1)}, {fmt_ltx(t2)})",
+            r"x(t)": fmt_ltx(expr),
+            r"\text{Tramo reflejado } (-t_2, -t_1)": rf"({fmt_ltx(ref_t1)}, {fmt_ltx(ref_t2)})",
+            r"x(-t)": fmt_ltx(ref_expr_minus_t),
+            r"\text{¿Par?}": r"\text{✓ Sí}" if is_even else r"\text{✗ No}",
+            r"\text{¿Impar?}": r"\text{✓ Sí}" if is_odd else r"\text{✗ No}"
         })
         
     if is_even_all and not is_odd_all:
@@ -109,10 +110,10 @@ def analyze_method2_components(intervals: list, period: float):
         if safe_simplify(xi_expr) != 0: xi_zero_all = False
             
         components_rows.append({
-            'tramo': f"({t1:.2f}, {t2:.2f})",
-            'xp_t': sp.latex(xp_expr),
-            'xi_t': sp.latex(xi_expr),
-            'sum_check': sp.latex(safe_simplify(xp_expr + xi_expr))
+            r"\text{Tramo}": rf"({fmt_ltx(t1)}, {fmt_ltx(t2)})",
+            r"x_p(t)": fmt_ltx(xp_expr),
+            r"x_i(t)": fmt_ltx(xi_expr),
+            r"x_p(t) + x_i(t)": fmt_ltx(safe_simplify(xp_expr + xi_expr))
         })
         
     if xi_zero_all and not xp_zero_all:

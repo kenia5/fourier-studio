@@ -6,6 +6,7 @@ import pandas as pd
 from modules.classification import build_piecewise_sympy, evaluate_periodic_signal, normalize_intervals_to_symmetric
 from modules.symmetry import analyze_method1_direct, analyze_method2_components, verify_both_methods
 from modules.step_by_step import generate_step_by_step_fourier, build_piecewise_latex, get_exact_w0_str, fmt_num
+from modules.formato import fmt_ltx, fmt_angulo, tabla_latex, render_harmonic_table
 from modules.conversions import convert_fourier_forms
 from modules.visualization import (
     plot_signal_multi_period, plot_reconstruction_and_gibbs,
@@ -77,7 +78,7 @@ def get_solved_exercises():
     ]
 
 def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analítico de la Señal", sinusoid_info: dict = None):
-    st.subheader(f"🔍 {title}")
+    st.subheader(f"{title}")
     
     sym_intervals = normalize_intervals_to_symmetric(intervals, period)
     piecewise_expr = build_piecewise_sympy(sym_intervals, period=period)
@@ -95,9 +96,9 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
     # -------------------------------------------------------------
     with st.container(border=True):
         st.markdown("<a name='datos-del-ejercicio'></a>", unsafe_allow_html=True)
-        st.markdown("### 📋 Datos del Ejercicio")
+        st.markdown("### Datos del Ejercicio")
         
-        pw_latex = build_piecewise_latex(sym_intervals)
+        pw_latex = build_piecewise_latex(sym_intervals, var_label="x(t)")
         st.latex(pw_latex)
         
         col_meta1, col_meta2 = st.columns(2)
@@ -143,7 +144,7 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
         s_step = generate_step_by_step_fourier(sym_intervals, period, num_table_harmonics=5, calc_mode=calc_mode, use_shortcut=use_shortcut, _sinusoid_info=sinusoid_info)
         
         with st.container(border=True):
-            st.markdown("#### 🛣️ Ruta de Cálculo Activa")
+            st.markdown("#### Ruta de Cálculo Activa")
             col_p1, col_p2, col_p3 = st.columns(3)
             with col_p1:
                 st.markdown(f"**Función:** `${s_step['func_used_str']}$`")
@@ -153,14 +154,15 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
                 st.markdown(f"**Factor multiplicativo:** `${s_step['factor_used_str']}$`")
 
         st.markdown("#### Tabla: Se integrará:")
-        st.dataframe(pd.DataFrame(s_step['table_se_integrara']), width="stretch")
+        cols_int = list(s_step['table_se_integrara'][0].keys())
+        st.markdown(tabla_latex(cols_int, s_step['table_se_integrara']))
 
     # -------------------------------------------------------------
     # CARD 2: RESULTADO (SIEMPRE VISIBLE)
     # -------------------------------------------------------------
     with st.container(border=True):
         st.markdown("<a name='resultado'></a>", unsafe_allow_html=True)
-        st.markdown("### 🎯 Resultado Coeficientes y Serie Final")
+        st.markdown("### Resultado Coeficientes y Serie Final")
         col_r1, col_r2, col_r3 = st.columns(3)
         with col_r1: st.latex(s_step['a0_exact_latex'])
         with col_r2: st.latex(s_step['an_exact_latex'])
@@ -177,7 +179,7 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
     # -------------------------------------------------------------
     with st.container(border=True):
         st.markdown("<a name='paso-0-clasificacion-y-paridad'></a>", unsafe_allow_html=True)
-        st.markdown("### 0️⃣ Paso 0: Clasificación, Periodicidad y Análisis de Paridad")
+        st.markdown("### Paso 0: Clasificación, Periodicidad y Análisis de Paridad")
         
         st.markdown("#### 1. Verificación de Periodicidad $x(t + \\tau) = x(t)$")
         tau_val = st.slider("Desplazamiento $\\tau$ [s]:", min_value=-float(period), max_value=float(period), value=float(period), step=0.1, key=f"tau_slide_{title}_{period}")
@@ -190,7 +192,8 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
 
         st.markdown("---")
         st.markdown("#### 2. Método 1: Directo (Comparación $x(-t)$ vs $\\pm x(t)$)")
-        st.table(pd.DataFrame(m1['rows']).rename(columns={'tramo_orig': 'Tramo (t1, t2)', 'x_t': 'x(t)', 'tramo_ref': 'Tramo reflejado (-t2, -t1)', 'x_minus_t': 'x(-t)', 'is_even': '¿x(-t) = x(t)?', 'is_odd': '¿x(-t) = -x(t)?'}))
+        cols_m1 = list(m1['rows'][0].keys())
+        st.markdown(tabla_latex(cols_m1, m1['rows']))
         st.latex(m1['latex_summary'])
         
         test_t0 = st.slider("Punto de prueba $t_0$ [s]:", min_value=0.0, max_value=float(period/2.0), value=float(period/4.0), step=0.05, key=f"t0_slide_{title}_{period}")
@@ -201,7 +204,8 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
         st.markdown("---")
         st.markdown("#### 3. Método 2: Componentes ($x_p(t)$ e $x_i(t)$)")
         st.latex(r"x_p(t) = \frac{x(t) + x(-t)}{2}, \quad x_i(t) = \frac{x(t) - x(-t)}{2}")
-        st.table(pd.DataFrame(m2['rows']).rename(columns={'tramo': 'Tramo (t1, t2)', 'xp_t': 'x_p(t)', 'xi_t': 'x_i(t)', 'sum_check': 'x_p(t) + x_i(t)'}))
+        cols_m2 = list(m2['rows'][0].keys())
+        st.markdown(tabla_latex(cols_m2, m2['rows']))
         st.latex(m2['latex_summary'])
         
         fig_m2 = plot_parity_components_v2(sym_intervals, period)
@@ -220,7 +224,7 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
     with st.container(border=True):
         st.markdown("<a name='paso-1-coeficiente-a0'></a>", unsafe_allow_html=True)
         col_h1, col_h2 = st.columns([2, 1])
-        with col_h1: st.markdown("### 1️⃣ Paso 1: Coeficiente a₀")
+        with col_h1: st.markdown("### Paso 1: Coeficiente a₀")
         with col_h2: st.caption(f"📌 **Intervalo:** `{s_step['interval_used_str']}` | **Factor:** `${s_step['factor_used_str']}$` | **Función:** `${s_step['func_used_str']}$` ")
         
         for kind, content in s_step['steps_a0']:
@@ -237,7 +241,7 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
     with st.container(border=True):
         st.markdown("<a name='paso-2-coeficiente-an'></a>", unsafe_allow_html=True)
         col_h1, col_h2 = st.columns([2, 1])
-        with col_h1: st.markdown("### 2️⃣ Paso 2: Coeficiente aₙ")
+        with col_h1: st.markdown("### Paso 2: Coeficiente aₙ")
         with col_h2: st.caption(f"📌 **Intervalo:** `{s_step['interval_used_str']}` | **Factor:** `${s_step['factor_used_str']}$` | **Función:** `${s_step['func_used_str']}$` ")
         
         for kind, content in s_step['steps_an']:
@@ -254,7 +258,7 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
     with st.container(border=True):
         st.markdown("<a name='paso-3-coeficiente-bn'></a>", unsafe_allow_html=True)
         col_h1, col_h2 = st.columns([2, 1])
-        with col_h1: st.markdown("### 3️⃣ Paso 3: Coeficiente bₙ")
+        with col_h1: st.markdown("### Paso 3: Coeficiente bₙ")
         with col_h2: st.caption(f"📌 **Intervalo:** `{s_step['interval_used_str']}` | **Factor:** `${s_step['factor_used_str']}$` | **Función:** `${s_step['func_used_str']}$` ")
         
         for kind, content in s_step['steps_bn']:
@@ -270,22 +274,15 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
     # -------------------------------------------------------------
     with st.container(border=True):
         st.markdown("<a name='paso-4-conversion-y-serie-final'></a>", unsafe_allow_html=True)
-        st.markdown("### 4️⃣ Paso 4: Conversión de Formas y Serie Exponencial (cₙ)")
-        
-        for kind, content in s_step['steps_cn']:
-            if kind == "md":
-                st.markdown(content)
-            else:
-                st.latex(content)
-                
-        conv = convert_fourier_forms(s_step['a0_half'], s_step['an_list_num'], s_step['bn_list_num'], period)
+        st.markdown("### Paso 4: Conversión de Formas y Serie Exponencial (cₙ)")
+        conv = convert_fourier_forms(s_step['a0_val'], s_step['an_list_num'], s_step['bn_list_num'], period)
         for kind, content in conv['conversion_steps']:
             if kind == "md":
                 st.markdown(content)
             else:
                 st.latex(content)
                 
-        st.dataframe(conv['df_comparison'], width="stretch")
+        render_harmonic_table(conv['df_comparison'], key_suffix="ex_conv_table")
         st.success(conv['verification'])
 
     st.divider()
@@ -295,7 +292,7 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
     # -------------------------------------------------------------
     with st.container(border=True):
         st.markdown("<a name='visualizacion-grafica'></a>", unsafe_allow_html=True)
-        st.markdown("### 📊 Visualización Gráfica y Reconstrucción")
+        st.markdown("### Visualización Gráfica y Reconstrucción")
         
         t_plot = np.linspace(-1.5 * period, 1.5 * period, 1000)
         y_plot = evaluate_periodic_signal(piecewise_expr, t_plot, t_start=-period/2.0, period=period)
@@ -310,26 +307,8 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
             
         with col_g2:
             st.markdown("#### (b) Reconstrucción x(t) vs x_N(t)")
-            col_ctrl1, col_ctrl2 = st.columns([2, 1])
-            with col_ctrl1:
-                n_harm = st.slider("Armónicos N:", min_value=1, max_value=30, value=10, key=f"nharm_slide_{title}_{period}")
-            with col_ctrl2:
-                anim_click = st.button("▶ Animar", key=f"anim_btn_{title}_{period}")
-                
-            reconstruct_area = st.empty()
-            
-            if anim_click:
-                import time
-                for k_anim in range(1, 31):
-                    with reconstruct_area.container():
-                        st.latex(rf"x_{{{k_anim}}}(t) = \frac{{a_0}}{{2}} + \sum_{{n=1}}^{{{k_anim}}} \left[ a_n \cos(n\omega_0 t) + b_n \sin(n\omega_0 t) \right]")
-                        y_rec_k = reconstruct_fourier_series(s_step['a0_half'], s_step['an_list_num'], s_step['bn_list_num'], period, t_plot, k_anim)
-                        fig_rec_k, ecm_k = plot_reconstruction_and_gibbs(t_plot, y_plot, y_rec_k, k_anim)
-                        st.plotly_chart(fig_rec_k, width="stretch")
-                        time.sleep(0.08)
-            else:
-                with reconstruct_area.container():
-                    y_rec = reconstruct_fourier_series(s_step['a0_half'], s_step['an_list_num'], s_step['bn_list_num'], period, t_plot, n_harm)
-                    st.latex(rf"x_{{{n_harm}}}(t) = \frac{{a_0}}{{2}} + \sum_{{n=1}}^{{{n_harm}}} \left[ a_n \cos(n\omega_0 t) + b_n \sin(n\omega_0 t) \right]")
-                    fig_rec, ecm = plot_reconstruction_and_gibbs(t_plot, y_plot, y_rec, n_harm)
-                    st.plotly_chart(fig_rec, width="stretch")
+            n_harm = st.slider("Armónicos N:", min_value=1, max_value=30, value=10, key=f"nharm_slide_{title}_{period}")
+            y_rec = reconstruct_fourier_series(s_step['a0_val'], s_step['an_list_num'], s_step['bn_list_num'], period, t_plot, n_harm)
+            st.latex(rf"x_{{{n_harm}}}(t) = a_0 + \sum_{{n=1}}^{{{n_harm}}} \left[ a_n \cos(n\omega_0 t) + b_n \sin(n\omega_0 t) \right]")
+            fig_rec, ecm = plot_reconstruction_and_gibbs(t_plot, y_plot, y_rec, n_harm)
+            st.plotly_chart(fig_rec, width="stretch")
