@@ -124,13 +124,34 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
         
         if "Original" in mode_sel:
             calc_mode = "original"
+            use_shortcut = False
         elif "par" in mode_sel:
             calc_mode = "even"
+            use_shortcut = st.toggle(
+                "⚡ Usar atajo por simetría (integrar solo en [0, T₀/2] con factor 4/T₀)",
+                value=False,
+                key=f"shortcut_{title}_{period}"
+            )
         else:
             calc_mode = "odd"
+            use_shortcut = st.toggle(
+                "⚡ Usar atajo por simetría (integrar solo en [0, T₀/2] con factor 4/T₀)",
+                value=False,
+                key=f"shortcut_{title}_{period}"
+            )
             
-        s_step = generate_step_by_step_fourier(sym_intervals, period, num_table_harmonics=5, calc_mode=calc_mode, _sinusoid_info=sinusoid_info)
+        s_step = generate_step_by_step_fourier(sym_intervals, period, num_table_harmonics=5, calc_mode=calc_mode, use_shortcut=use_shortcut, _sinusoid_info=sinusoid_info)
         
+        with st.container(border=True):
+            st.markdown("#### 🛣️ Ruta de Cálculo Activa")
+            col_p1, col_p2, col_p3 = st.columns(3)
+            with col_p1:
+                st.markdown(f"**Función:** `${s_step['func_used_str']}$`")
+            with col_p2:
+                st.markdown(f"**Intervalo de integración:** `{s_step['interval_used_str']}`")
+            with col_p3:
+                st.markdown(f"**Factor multiplicativo:** `${s_step['factor_used_str']}$`")
+
         st.markdown("#### Tabla: Se integrará:")
         st.dataframe(pd.DataFrame(s_step['table_se_integrara']), width="stretch")
 
@@ -200,7 +221,7 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
         st.markdown("<a name='paso-1-coeficiente-a0'></a>", unsafe_allow_html=True)
         col_h1, col_h2 = st.columns([2, 1])
         with col_h1: st.markdown("### 1️⃣ Paso 1: Coeficiente a₀")
-        with col_h2: st.caption(f"📌 **Intervalo usado:** `{s_step['interval_used_str']}` | **Función:** `{s_step['func_used_str']}`")
+        with col_h2: st.caption(f"📌 **Intervalo:** `{s_step['interval_used_str']}` | **Factor:** `${s_step['factor_used_str']}$` | **Función:** `${s_step['func_used_str']}$` ")
         
         for kind, content in s_step['steps_a0']:
             if kind == "md":
@@ -217,7 +238,7 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
         st.markdown("<a name='paso-2-coeficiente-an'></a>", unsafe_allow_html=True)
         col_h1, col_h2 = st.columns([2, 1])
         with col_h1: st.markdown("### 2️⃣ Paso 2: Coeficiente aₙ")
-        with col_h2: st.caption(f"📌 **Intervalo usado:** `{s_step['interval_used_str']}` | **Función:** `{s_step['func_used_str']}`")
+        with col_h2: st.caption(f"📌 **Intervalo:** `{s_step['interval_used_str']}` | **Factor:** `${s_step['factor_used_str']}$` | **Función:** `${s_step['func_used_str']}$` ")
         
         for kind, content in s_step['steps_an']:
             if kind == "md":
@@ -234,7 +255,7 @@ def mostrar_detalle(intervals: list, period: float, title: str = "Detalle Analí
         st.markdown("<a name='paso-3-coeficiente-bn'></a>", unsafe_allow_html=True)
         col_h1, col_h2 = st.columns([2, 1])
         with col_h1: st.markdown("### 3️⃣ Paso 3: Coeficiente bₙ")
-        with col_h2: st.caption(f"📌 **Intervalo usado:** `{s_step['interval_used_str']}` | **Función:** `{s_step['func_used_str']}`")
+        with col_h2: st.caption(f"📌 **Intervalo:** `{s_step['interval_used_str']}` | **Factor:** `${s_step['factor_used_str']}$` | **Función:** `${s_step['func_used_str']}$` ")
         
         for kind, content in s_step['steps_bn']:
             if kind == "md":

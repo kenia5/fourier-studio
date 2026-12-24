@@ -19,8 +19,9 @@ def compute_fourier_coefficients_original(intervals: list, period: float, num_ha
         val, _ = quad(lambda tv: float(f_num(tv)), t1, t2)
         a0_numeric += val
         
-    a0_val = (2.0 / period) * a0_numeric
-    a0_term_const = a0_val / 2.0
+    # a0 is defined as (1/T0) * integral of x(t) dt
+    a0_val = (1.0 / period) * a0_numeric
+    a0_term_const = a0_val
     
     an_vals, bn_vals = [], []
     for k in range(1, num_harmonics + 1):
@@ -46,9 +47,9 @@ def compute_fourier_coefficients_original(intervals: list, period: float, num_ha
         bn_vals.append(bn_k)
         
     latex_steps = {
-        'a0_formula': r"a_0 = rac{2}{T_0} \int_{-T_0/2}^{T_0/2} x(t) \, dt = " + f"{a0_val:.4f}" + r"\implies rac{a_0}{2} = " + f"{a0_term_const:.4f}",
-        'an_formula': r"a_n = rac{2}{T_0} \int_{-T_0/2}^{T_0/2} x(t) \cos(n \omega_0 t) \, dt",
-        'bn_formula': r"b_n = rac{2}{T_0} \int_{-T_0/2}^{T_0/2} x(t) \sin(n \omega_0 t) \, dt"
+        'a0_formula': r"a_0 = \frac{1}{T_0} \int_{-T_0/2}^{T_0/2} x(t) \, dt = " + f"{a0_val:.4f}",
+        'an_formula': r"a_n = \frac{2}{T_0} \int_{-T_0/2}^{T_0/2} x(t) \cos(n \omega_0 t) \, dt",
+        'bn_formula': r"b_n = \frac{2}{T_0} \int_{-T_0/2}^{T_0/2} x(t) \sin(n \omega_0 t) \, dt"
     }
     
     return {
@@ -59,9 +60,9 @@ def compute_fourier_coefficients_original(intervals: list, period: float, num_ha
         'latex_steps': latex_steps
     }
 
-def reconstruct_fourier_series(a0_half: float, an_vals: list, bn_vals: list, period: float, t_vals: np.ndarray, num_harmonics: int) -> np.ndarray:
+def reconstruct_fourier_series(a0_term: float, an_vals: list, bn_vals: list, period: float, t_vals: np.ndarray, num_harmonics: int) -> np.ndarray:
     w0 = 2.0 * np.pi / period
-    y_rec = np.full_like(t_vals, a0_half)
+    y_rec = np.full_like(t_vals, a0_term)
     for k in range(1, min(num_harmonics, len(an_vals)) + 1):
         an, bn = an_vals[k-1], bn_vals[k-1]
         y_rec += an * np.cos(k * w0 * t_vals) + bn * np.sin(k * w0 * t_vals)

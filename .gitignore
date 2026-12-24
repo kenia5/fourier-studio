@@ -1,5 +1,8 @@
+cat << 'EOF' > .gitignore
 .venv/
+venv/
 __pycache__/
 *.pyc
-.env
-.vscode/
+.pytest_cache/
+.DS_Store
+EOF

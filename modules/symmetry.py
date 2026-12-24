@@ -1,7 +1,14 @@
 import sympy as sp
-import numpy as np
 
 t = sp.Symbol('t', real=True)
+
+def safe_simplify(expr):
+    if expr is None:
+        return None
+    try:
+        return sp.simplify(expr)
+    except Exception:
+        return expr
 
 def analyze_method1_direct(intervals: list, period: float):
     from modules.parser import parse_expression
@@ -16,7 +23,6 @@ def analyze_method1_direct(intervals: list, period: float):
         expr_raw = item['expr']
         expr = parse_expression(expr_raw) if isinstance(expr_raw, str) else expr_raw
         
-        expr_minus_t = sp.simplify(expr.subs(t, -t))
         ref_t1, ref_t2 = -t2, -t1
         
         matching_expr_in_ref = None
@@ -28,11 +34,13 @@ def analyze_method1_direct(intervals: list, period: float):
                 break
                 
         if matching_expr_in_ref is None:
+            ref_expr_minus_t = safe_simplify(expr.subs(t, -t))
             is_even = False
             is_odd = False
         else:
-            diff_even = sp.simplify(expr_minus_t - matching_expr_in_ref)
-            diff_odd = sp.simplify(expr_minus_t + matching_expr_in_ref)
+            ref_expr_minus_t = safe_simplify(matching_expr_in_ref.subs(t, -t))
+            diff_even = safe_simplify(expr - ref_expr_minus_t)
+            diff_odd = safe_simplify(expr + ref_expr_minus_t)
             is_even = (diff_even == 0)
             is_odd = (diff_odd == 0)
             
@@ -43,7 +51,7 @@ def analyze_method1_direct(intervals: list, period: float):
             'tramo_orig': f"({t1:.2f}, {t2:.2f})",
             'x_t': sp.latex(expr),
             'tramo_ref': f"({ref_t1:.2f}, {ref_t2:.2f})",
-            'x_minus_t': sp.latex(expr_minus_t),
+            'x_minus_t': sp.latex(ref_expr_minus_t),
             'is_even': "✓ Sí" if is_even else "✗ No",
             'is_odd': "✓ Sí" if is_odd else "✗ No"
         })
@@ -80,7 +88,6 @@ def analyze_method2_components(intervals: list, period: float):
         expr_raw = item['expr']
         expr = parse_expression(expr_raw) if isinstance(expr_raw, str) else expr_raw
         
-        expr_minus_t = sp.simplify(expr.subs(t, -t))
         ref_t1, ref_t2 = -t2, -t1
         matching_expr = None
         for ref_item in sorted_intervals:
@@ -91,20 +98,21 @@ def analyze_method2_components(intervals: list, period: float):
                 break
                 
         if matching_expr is not None:
-            xp_expr = sp.simplify((expr + matching_expr.subs(t, -t)) / 2)
-            xi_expr = sp.simplify((expr - matching_expr.subs(t, -t)) / 2)
+            xp_expr = safe_simplify((expr + matching_expr.subs(t, -t)) / 2)
+            xi_expr = safe_simplify((expr - matching_expr.subs(t, -t)) / 2)
         else:
-            xp_expr = sp.simplify((expr + expr_minus_t) / 2)
-            xi_expr = sp.simplify((expr - expr_minus_t) / 2)
+            expr_minus_t = safe_simplify(expr.subs(t, -t))
+            xp_expr = safe_simplify((expr + expr_minus_t) / 2)
+            xi_expr = safe_simplify((expr - expr_minus_t) / 2)
             
-        if sp.simplify(xp_expr) != 0: xp_zero_all = False
-        if sp.simplify(xi_expr) != 0: xi_zero_all = False
+        if safe_simplify(xp_expr) != 0: xp_zero_all = False
+        if safe_simplify(xi_expr) != 0: xi_zero_all = False
             
         components_rows.append({
             'tramo': f"({t1:.2f}, {t2:.2f})",
             'xp_t': sp.latex(xp_expr),
             'xi_t': sp.latex(xi_expr),
-            'sum_check': sp.latex(sp.simplify(xp_expr + xi_expr))
+            'sum_check': sp.latex(safe_simplify(xp_expr + xi_expr))
         })
         
     if xi_zero_all and not xp_zero_all:
